@@ -91,7 +91,9 @@ export interface Text extends Item {
   /** English title */
   titleTr?: string;
   sentences: Sentence[];
-  source: "seed" | "claude" | "paste";
+  source: "seed" | "claude" | "paste" | "import";
+  /** imported texts: the file (src/lib/library.ts, on the device that imported it), the part, the file's title */
+  from?: { src: string; part: number; title: string };
   /** what I asked for (topic) */
   prompt?: string;
   createdOn: string;
@@ -228,6 +230,8 @@ export interface LangSettings {
   knownChars: string[];
   /** "I know the N most common words" (src/lib/freq.ts): they count as known in coverage and for Claude; 0 = none */
   knownTop: number;
+  /** the share of known words I aim for in what I read ("Best for me" in imported files), 0.9–0.98 */
+  aim: number;
 }
 
 export interface Settings {

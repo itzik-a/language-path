@@ -7,7 +7,7 @@ import { STARTER } from "./starter";
 import { starterTexts } from "./stories";
 
 const base: Omit<LangSettings, "level"> = {
-  newPerDay: 8, retention: 0.9, furigana: "unknown", harakat: true, translit: true, sayAfterDays: 7, knownKanji: "", knownChars: [], knownTop: 0,
+  newPerDay: 8, retention: 0.9, furigana: "unknown", harakat: true, translit: true, sayAfterDays: 7, knownKanji: "", knownChars: [], knownTop: 0, aim: 0.95,
 };
 
 export const defaultSettings = (): Settings => ({

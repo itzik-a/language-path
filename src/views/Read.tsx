@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { IconBack, IconEye, IconMic, IconNext, IconPause, IconPlay, IconPlus, IconSparkle, IconStop, IconTranslate } from "../components/Icons";
 import { Line, useDisplay } from "../components/Lx";
 import { PasteSheet } from "../components/PasteSheet";
+import { BestForMe, FilePage, ImportButton, MyFiles } from "../components/Imports";
 import { StorySheet } from "../components/StorySheet";
 import { Seg, useLocalState } from "../components/ui";
 import { WordPop } from "../components/WordPop";
@@ -21,6 +22,7 @@ import { useAppState } from "../state/store";
 import type { Lang, Sentence, Text, Token } from "../types";
 
 export function Read({ lang, sub }: { lang: Lang; sub?: string }) {
+  if (sub?.startsWith("f_")) return <FilePage id={sub} lang={lang} />;
   if (sub) return <Reader id={sub} lang={lang} />;
   return <Library lang={lang} />;
 }
@@ -45,10 +47,13 @@ function Library({ lang }: { lang: Lang }) {
       <div className="btn-row">
         <button type="button" className="btn primary" onClick={() => setStory(true)}><IconSparkle /> Write me a story</button>
         <button type="button" className="btn" onClick={() => setPaste(true)}><IconPlus /> Paste a text</button>
+        <ImportButton lang={lang} />
       </div>
+      <BestForMe lang={lang} />
       {fresh.length > 0 && <TextList title="To read" texts={fresh} known={known} lang={lang} />}
       {read.length > 0 && <TextList title="Read" texts={read} known={known} lang={lang} />}
-      {!texts.length && <div className="card"><p className="muted">No texts yet. Ask for a story at your level, or paste one.</p></div>}
+      <MyFiles lang={lang} />
+      {!texts.length && <div className="card"><p className="muted">No texts yet. Ask for a story at your level, paste one, or import a book (EPUB) or subtitles (.srt, .vtt).</p></div>}
       {paste && <PasteSheet lang={lang} onClose={() => setPaste(false)} />}
       {story && <StorySheet lang={lang} onClose={() => setStory(false)} />}
     </>
@@ -68,7 +73,7 @@ function TextList({ title, texts, known, lang }: { title: string; texts: Text[];
                 <span className="link-card-main">
                   <b className={`lx-${lang}`} lang={LANG[lang].bcp} dir={LANG[lang].dir}>{t.title}</b>
                   <span className="muted small">
-                    {t.titleTr ? `${t.titleTr} · ` : ""}{t.sentences.length} lines · {Math.round(c.pct * 100)}% known{c.unknown.length ? ` · ${c.unknown.length} new` : ""}{t.listens ? ` · heard ${t.listens}×` : ""}
+                    {t.from ? `${t.from.title} · ` : ""}{t.titleTr ? `${t.titleTr} · ` : ""}{t.sentences.length} lines · {Math.round(c.pct * 100)}% known{c.unknown.length ? ` · ${c.unknown.length} new` : ""}{t.listens ? ` · heard ${t.listens}×` : ""}
                   </span>
                   <span className="meter"><span style={{ width: `${Math.round(c.pct * 100)}%` }} /></span>
                 </span>

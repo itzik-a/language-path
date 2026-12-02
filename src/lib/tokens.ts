@@ -1,6 +1,7 @@
 /* Sentences as tokens. */
 import type { Lang, Sentence, Token } from "../types";
 import { isElided, LANG, lowerIfCased } from "./langs";
+import { lemmaOf, type Freq } from "./freq";
 
 const PUNCT_BEFORE_NO_SPACE = /^[.,!?;:;·…)\]»”、。！？」』）،؟؛]+$/;
 const OPEN_NO_SPACE_AFTER = /^[(\[«„“「『（¿¡]+$/;
@@ -35,10 +36,11 @@ export function speakText(s: Sentence, opts: { reading?: boolean } = {}) {
   return s.tokens.map((t) => (opts.reading && t.r ? t.r : t.t)).join("");
 }
 
-/** Split plain text into rough tokens (no lemmas) when nothing better is available. */
-export function roughTokens(lang: Lang, text: string): Token[] {
+/** Split plain text into rough tokens when Claude isn't there to annotate: the lemma is the frequency list's guess
+    (src/lib/freq.ts: comió → comer) when it has loaded, else the word itself. */
+export function roughTokens(lang: Lang, text: string, freq?: Freq): Token[] {
   const seg = new Intl.Segmenter(LANG[lang].bcp, { granularity: "word" });
-  return [...seg.segment(text)].map((s) => (s.isWordLike ? { t: s.segment, l: lowerIfCased(lang, s.segment) } : { t: s.segment }));
+  return [...seg.segment(text)].map((s) => (s.isWordLike ? { t: s.segment, l: (freq && lemmaOf(freq, s.segment)) || lowerIfCased(lang, s.segment) } : { t: s.segment }));
 }
 
 /** Split plain text into sentences. */

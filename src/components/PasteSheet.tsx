@@ -6,6 +6,7 @@ import { today } from "../lib/dates";
 import { LANG } from "../lib/langs";
 import { go } from "../lib/route";
 import { roughTokens, splitSentences } from "../lib/tokens";
+import { loadFreq } from "../lib/freq";
 import { addText } from "../state/actions";
 import type { Lang, Text } from "../types";
 import { closeSheet, Field, Sheet } from "./ui";
@@ -29,7 +30,8 @@ export function PasteSheet({ lang, onClose }: { lang: Lang; onClose: () => void 
         sentences = r.sentences; titleTr = r.titleTr;
       } catch (e) { setErr((e as Error).message); setBusy(null); return; }
     } else {
-      sentences = lines.map((l) => ({ tokens: roughTokens(lang, l), tr: "" }));
+      const freq = await loadFreq(lang);
+      sentences = lines.map((l) => ({ tokens: roughTokens(lang, l, freq), tr: "" }));
     }
     const t: Text = {
       id: `t_${Date.now().toString(36)}`, updatedAt: Date.now(), lang, title: title.trim() || lines[0].slice(0, 40), source: "paste", createdOn: today(),

@@ -89,3 +89,6 @@ export const IconFlame = (p: P) => (
 export const IconTranslate = (p: P) => (
   <svg {...base({ width: 18, height: 18, ...p })}><path d="M3.5 6h9M8 4v2c0 4-2 7-4.5 8.5M5.5 9.5c1 2.2 3 4 5.5 5" /><path d="M13 20l3.8-9 3.7 9M14.3 17h5" /></svg>
 );
+export const IconUpload = (p: P) => (
+  <svg {...base({ width: 18, height: 18, strokeWidth: 2, ...p })}><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 15v3.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V15" /></svg>
+);
