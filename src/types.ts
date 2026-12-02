@@ -52,7 +52,8 @@ export interface Word extends Item {
   forms?: { tables: GTable[]; note: string; at: number };
 }
 
-export type CardKind = "recog" | "listen" | "say" | "cloze" | "script";
+/** hear: a sentence I didn't (fully) understand by ear in a text: hear it, then see it (listening check, Read) */
+export type CardKind = "recog" | "listen" | "say" | "cloze" | "script" | "hear";
 
 /** FSRS card state, stored as plain numbers (ms) so it survives JSON. */
 export interface Srs {
@@ -77,6 +78,8 @@ export interface Card extends Item {
   charId?: string;
   /** cloze cards: the sentence and the token index to hide */
   cloze?: { sentence: Sentence; at: number };
+  /** hear cards: the sentence (a copy, so the card outlives its text) and where it came from */
+  line?: { sentence: Sentence; textId: string; i: number };
   srs: Srs;
   /** reviews: [time in ms, rating 1–4] */
   log: [number, number][];
@@ -103,6 +106,8 @@ export interface Text extends Item {
   grammar?: string;
   readAt?: number;
   listens?: number;
+  /** listening check, per line: 0 not checked, 1 didn't understand, 2 partly, 3 understood (the latest answer) */
+  heard?: number[];
 }
 
 export interface Turn {

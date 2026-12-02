@@ -4,7 +4,7 @@ import { fold } from "../src/lib/langs";
 import { DAY } from "../src/lib/dates";
 import { nextCard, queue } from "../src/lib/queue";
 import { Rating } from "../src/lib/srs";
-import { addScriptCards, grade, setStatus, startNewWords } from "../src/state/actions";
+import { addScriptCards, grade, heardLine, heardShare, setStatus, startNewWords } from "../src/state/actions";
 import { defaults, getState, replaceState } from "../src/state/store";
 
 beforeEach(() => replaceState(defaults()));
@@ -155,5 +155,36 @@ describe("progress", () => {
     expect(dayTotals(getState(), "ja", 2)[1].reviews).toBe(5);
     expect(streak(getState(), "ja")).toBe(2);
     expect(streak(getState(), "pl")).toBe(0);
+  });
+});
+
+describe("listening check", () => {
+  const text = () => {
+    const t = getState().texts.find((x) => x.lang === "es" && !x.deletedAt)!;
+    return t;
+  };
+
+  it("turns lines I didn't fully understand into hear cards, not the ones I did", () => {
+    const t = text();
+    expect(heardLine(t.id, 0, 3)).toBe(false);
+    expect(heardLine(t.id, 1, 2)).toBe(true);
+    expect(heardLine(t.id, 2, 1)).toBe(true);
+    expect(heardLine(t.id, 2, 1)).toBe(false); // already a card
+    const s = getState();
+    const cards = s.cards.filter((c) => c.kind === "hear");
+    expect(cards.map((c) => c.id).sort()).toEqual([`c_line_${t.id}_1`, `c_line_${t.id}_2`]);
+    expect(cards[0].line!.sentence).toEqual(t.sentences[cards[0].line!.i]);
+    const after = s.texts.find((x) => x.id === t.id)!;
+    expect(after.heard!.slice(0, 3)).toEqual([3, 2, 1]);
+    expect(heardShare(after)).toEqual({ checked: 3, share: 0.5 });
+    expect(queue(s, "es").fresh.some((c) => c.kind === "hear")).toBe(true);
+  });
+
+  it("shows at most 10 new hear cards a day", () => {
+    replaceState({ ...getState(), texts: getState().texts.map((t) => t.lang === "es" ? { ...t, sentences: Array.from({ length: 14 }, (_, i) => ({ tokens: [{ t: `Hola ${i}.` }], tr: "" })) } : t) });
+    const t = text();
+    for (let i = 0; i < 14; i++) heardLine(t.id, i, 1);
+    expect(getState().cards.filter((c) => c.kind === "hear").length).toBe(14);
+    expect(queue(getState(), "es").fresh.filter((c) => c.kind === "hear").length).toBe(10);
   });
 });

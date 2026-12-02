@@ -151,6 +151,8 @@ Sluka (a reading extension) does three proven things this app didn't. Its own me
 - **F2 Real content, best for me**: import an EPUB, subtitles (.srt / .vtt) or a .txt file. It stays on the device (not synced: books are big), split into parts of about 24 sentences. Each part gets an estimate of the share of words I know, worked out on the device from the frequency list's forms. "Best for me" lists the parts nearest my aim (95% by default; 90 / 95 / 98). Opening a part annotates it (Claude) and makes it a normal text, which syncs. Extensive reading at 95–98% coverage is the evidence-backed way to grow vocabulary at intermediate and advanced levels (Nation; Hu & Nation 2000).
 - **F3 Listening check**: in listen-first mode each hidden line asks "Understood / Partly / Didn't" before it shows. Lines I only partly got or missed become **sentence listening cards** (hear the line, then see it and its translation) in the daily reviews, at most 10 new ones a day. Listening first and checking against the text after is how listening is trained (Vandergrift & Goh); whole spoken sentences were missing from the cards (all were single words).
 
+Status 2026-12-02: F1–F3 built and live. Checked in headless Chrome (phone and desktop widths, light and dark, Spanish): the common-words sheet, importing an EPUB and subtitles, a part opened without Claude, the listening check and a hear card in reviews. Not yet tried: a part annotated by real Claude calls, "Next words" with a real key, large books on the iPhone (estimate speed), Japanese and Arabic imports on a real screen.
+
 ## 8. Decisions (2026-11-23)
 
 - 2026-11-24: Greek (modern, from zero) and European Portuguese (beginner-intermediate, knows Spanish) added.

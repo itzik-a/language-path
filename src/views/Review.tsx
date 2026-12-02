@@ -103,6 +103,7 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
   const ch = card.charId ? charById(card.charId) : undefined;
   const [typed, setTyped] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [rate, setRate] = useState<number | undefined>(undefined);
   const retention = s.settings.lang[lang].retention;
   const times = useMemo(() => preview(card.srs, retention), [card.srs, retention]);
   const typeRef = useRef<HTMLInputElement>(null);
@@ -110,12 +111,14 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
   const audio = () => {
     if (card.kind === "script" && ch) return void speak(ch.say, lang);
     if (card.kind === "cloze" && card.cloze) return void speak(sentenceText(card.cloze.sentence), lang);
+    if (card.kind === "hear" && card.line) return void speak(sentenceText(card.line.sentence), lang, { rate });
     if (word) void speak(sayWord(word), lang);
   };
 
-  // Listening cards play on the front; the rest on the back.
-  useEffect(() => { if (card.kind === "listen") audio(); }, []);
-  useEffect(() => { if (shown && card.kind !== "listen") audio(); }, [shown]);
+  // Listening cards (a word, a heard sentence) play on the front; the rest on the back.
+  const byEar = card.kind === "listen" || card.kind === "hear";
+  useEffect(() => { if (byEar) audio(); }, []);
+  useEffect(() => { if (shown && !byEar) audio(); }, [shown]);
 
   const reveal = () => {
     if (card.kind === "say" && typed.trim() && word) setVerdict(check(lang, typed, [word.lemma, word.reading ?? "", word.translit ?? ""]));
@@ -137,10 +140,10 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
     return () => window.removeEventListener("keydown", on);
   });
 
-  if (!word && !ch) return <section className="card"><p className="muted">This card's word was removed.</p><button type="button" className="btn" onClick={() => onGrade(Rating.Good)}>Skip</button></section>;
+  if (!word && !ch && !card.line) return <section className="card"><p className="muted">This card's word was removed.</p><button type="button" className="btn" onClick={() => onGrade(Rating.Good)}>Skip</button></section>;
 
   const suggested: Grade | null = verdict === "right" ? Rating.Good : verdict === "almost" ? Rating.Hard : verdict === "wrong" ? Rating.Again : null;
-  const kindLabel = { recog: "What does it mean?", listen: "What do you hear?", say: "How do you say it?", cloze: "Which word is missing?", script: "How is it read?" }[card.kind];
+  const kindLabel = { recog: "What does it mean?", listen: "What do you hear?", say: "How do you say it?", cloze: "Which word is missing?", script: "How is it read?", hear: "Do you understand it?" }[card.kind];
   const typing = card.kind === "say" || card.kind === "cloze";
   const kana = lang === "ja" && /[a-z]/i.test(typed) ? toKana(typed) : "";
 
@@ -164,6 +167,13 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
           </div>
         )}
         {card.kind === "script" && ch && <span className={`flash-term char-big lx-${lang}`} lang={LANG[lang].bcp}>{ch.char}</span>}
+        {card.kind === "hear" && (
+          <div className="flash-prompt">
+            <button type="button" className="play-big" aria-label="Play again" onClick={audio}><IconSpeaker width={40} height={40} /></button>
+            <button type="button" className="chip" onClick={() => { setRate(0.7); void speak(sentenceText(card.line!.sentence), lang, { rate: 0.7 }); }}>Slower</button>
+            {!shown && <span className="muted small">Listen as often as you like, then check.</span>}
+          </div>
+        )}
       </div>
 
       {typing && !shown && (
@@ -177,7 +187,9 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
       {shown && (
         <div className="flash-back">
           {verdict && <p className={`verdict ${verdict}`}>{verdict === "right" ? "Right" : verdict === "almost" ? "Almost: check the spelling" : `You typed: ${typed}`}</p>}
-          {card.kind === "script" && ch ? <ScriptBack ch={ch} /> : word && <WordBack word={word} lang={lang} d={d} kind={card.kind} onPlay={audio} />}
+          {card.kind === "script" && ch ? <ScriptBack ch={ch} />
+            : card.kind === "hear" && card.line ? <LineBack line={card.line} lang={lang} d={d} />
+            : word && <WordBack word={word} lang={lang} d={d} kind={card.kind} onPlay={audio} />}
         </div>
       )}
 
@@ -222,6 +234,18 @@ function WordBack({ word, lang, d, kind, onPlay }: { word: Word; lang: Lang; d: 
       )}
       <a className="link small" href={href("words", word.id)}>Word page</a>
     </>
+  );
+}
+
+function LineBack({ line, lang, d }: { line: NonNullable<Card["line"]>; lang: Lang; d: ReturnType<typeof useDisplay> }) {
+  const s = useAppState();
+  const t = s.texts.find((x) => x.id === line.textId && !x.deletedAt);
+  return (
+    <div className="flash-prompt">
+      <Line lang={lang} s={line.sentence} d={d} className="big-line" />
+      <span className="muted">{line.sentence.tr}</span>
+      {t && <a className="link small" href={href("read", t.id)}>From “{t.title}”</a>}
+    </div>
   );
 }
 

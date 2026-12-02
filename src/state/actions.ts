@@ -278,6 +278,39 @@ export function markRead(id: string, on = true) {
   update((s) => { const t = s.texts.find((x) => x.id === id); if (t) { if (on) t.readAt = Date.now(); else delete t.readAt; t.updatedAt = Date.now(); } });
 }
 
+/** The listening check: how well I understood line i of a text by ear (1 didn't, 2 partly, 3 understood). A line I
+    didn't fully get becomes a "hear" card (or comes back, if it was one). Returns true when a card was added. */
+export function heardLine(textId: string, i: number, how: 1 | 2 | 3): boolean {
+  let added = false;
+  update((s) => {
+    const t = s.texts.find((x) => x.id === textId);
+    if (!t || !t.sentences[i]) return;
+    const now = Date.now();
+    const heard = [...(t.heard ?? [])];
+    while (heard.length < t.sentences.length) heard.push(0);
+    heard[i] = how;
+    t.heard = heard;
+    t.updatedAt = now;
+    if (how === 3) return;
+    const id = `c_line_${textId}_${i}`;
+    const old = s.cards.find((c) => c.id === id);
+    if (old) {
+      if (old.deletedAt || old.suspended) { delete old.deletedAt; delete old.suspended; old.updatedAt = now; added = true; }
+      return;
+    }
+    s.cards.push({ id, updatedAt: now, lang: t.lang, kind: "hear", line: { sentence: t.sentences[i], textId, i }, srs: newSrs(now), log: [], addedOn: today() });
+    added = true;
+  });
+  return added;
+}
+
+/** How much of a text I understood by ear: the share of checked lines answered "understood" (partly counts half). */
+export function heardShare(t: Text): { checked: number; share: number } | null {
+  const xs = (t.heard ?? []).filter((x) => x > 0);
+  if (!xs.length) return null;
+  return { checked: xs.length, share: xs.reduce((n, x) => n + (x === 3 ? 1 : x === 2 ? 0.5 : 0), 0) / xs.length };
+}
+
 export function countListen(id: string) {
   update((s) => { const t = s.texts.find((x) => x.id === id); if (t) { t.listens = (t.listens ?? 0) + 1; t.updatedAt = Date.now(); } });
 }

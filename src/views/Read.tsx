@@ -17,7 +17,7 @@ import { href } from "../lib/route";
 import { speak, speakLines, stopSpeaking } from "../lib/speech";
 import { sentenceText, speakText } from "../lib/tokens";
 import { toKana } from "../lib/romaji";
-import { countListen, live, logTime, markRead, removeText } from "../state/actions";
+import { countListen, heardLine, heardShare, live, logTime, markRead, removeText } from "../state/actions";
 import { useAppState } from "../state/store";
 import type { Lang, Sentence, Text, Token } from "../types";
 
@@ -67,13 +67,14 @@ function TextList({ title, texts, known, lang }: { title: string; texts: Text[];
       <ul className="tile-list">
         {texts.map((t) => {
           const c = coverage(lang, known, t.sentences);
+          const ear = heardShare(t);
           return (
             <li key={t.id}>
               <a className="card link-card" href={href("read", t.id)}>
                 <span className="link-card-main">
                   <b className={`lx-${lang}`} lang={LANG[lang].bcp} dir={LANG[lang].dir}>{t.title}</b>
                   <span className="muted small">
-                    {t.from ? `${t.from.title} · ` : ""}{t.titleTr ? `${t.titleTr} · ` : ""}{t.sentences.length} lines · {Math.round(c.pct * 100)}% known{c.unknown.length ? ` · ${c.unknown.length} new` : ""}{t.listens ? ` · heard ${t.listens}×` : ""}
+                    {t.from ? `${t.from.title} · ` : ""}{t.titleTr ? `${t.titleTr} · ` : ""}{t.sentences.length} lines · {Math.round(c.pct * 100)}% known{c.unknown.length ? ` · ${c.unknown.length} new` : ""}{t.listens ? ` · heard ${t.listens}×` : ""}{ear ? ` · ${Math.round(ear.share * 100)}% by ear` : ""}
                   </span>
                   <span className="meter"><span style={{ width: `${Math.round(c.pct * 100)}%` }} /></span>
                 </span>
@@ -105,6 +106,8 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
   const [tool, setTool] = useState<Tool>(null);
   const [hide, setHide] = useLocalState(`reader.hide`, false);
   const [shownLines, setShownLines] = useState<Set<number>>(new Set());
+  /** Listen first: the line that has just played and waits for "Understood / Partly / Didn't" (-1: none). */
+  const [waiting, setWaiting] = useState(-1);
   const [rate, setRate] = useLocalState<number>(`reader.rate.${lang}`, prefs.rate[lang]);
   const [pop, setPop] = useState<{ tok: Token; s: Sentence } | null>(null);
   const stopRef = useRef<() => void>(() => {});
@@ -123,14 +126,45 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
   /** Anything else spoken meanwhile (a word, one line, Slower, shadowing) pauses "Play all" where it was. */
   const onBreak = (i: number) => { setPlaying(-1); setPaused(i); };
   const playAll = () => {
+    if (hide && playHiddenAll()) return;
     if (playing >= 0) { stopRef.current(); setPlaying(-1); setPaused(playing); return; }
     const from = paused >= 0 ? paused : 0;
     if (paused < 0) countListen(t.id);
     setPaused(-1);
     stopRef.current = speakLines(lines, lang, (i) => setPlaying(i), { from, rate, gapMs: 350, onBreak });
   };
-  const stopAll = () => { stopRef.current(); setPlaying(-1); setPaused(-1); };
-  const playOne = (i: number) => { setFocus(i); void speak(lines[i], lang, { rate }); };
+  const stopAll = () => { stopRef.current(); stopSpeaking(); setPlaying(-1); setPaused(-1); setWaiting(-1); };
+  const playOne = (i: number) => {
+    if (hide && !shownLines.has(i)) return void playHidden(i);
+    setFocus(i); void speak(lines[i], lang, { rate });
+  };
+
+  // ── listen first: one hidden line at a time, then the check ──
+  const nextHidden = (from: number, shown = shownLines) => { for (let j = from; j < lines.length; j++) if (!shown.has(j)) return j; return -1; };
+  const playHidden = async (i: number) => {
+    setPaused(-1); setWaiting(-1); setPlaying(i);
+    const ok = await speak(lines[i], lang, { rate });
+    setPlaying((p) => (p === i ? -1 : p));
+    if (ok) setWaiting(i);
+  };
+  const answer = (i: number, how: 1 | 2 | 3) => {
+    heardLine(t.id, i, how);
+    const shown = new Set(shownLines).add(i);
+    setShownLines(shown);
+    const going = waiting === i || playing === i;
+    setWaiting(-1);
+    const j = nextHidden(i + 1, shown);
+    if (how === 3 && going && j >= 0) setTimeout(() => void playHidden(j), 450);
+    else { if (how < 3) setFocus(i); if (j >= 0) setPaused(j); }
+  };
+  const playHiddenAll = () => {
+    if (playing >= 0) { stopSpeaking(); setPaused(playing); setPlaying(-1); return true; }
+    const i = nextHidden(paused >= 0 ? paused : 0);
+    if (i < 0) return false; // every line shown: play them all as usual
+    if (paused < 0 && i === nextHidden(0)) countListen(t.id);
+    void playHidden(i);
+    return true;
+  };
 
   return (
     <>
@@ -150,11 +184,19 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
               <button type="button" className="r-play" aria-label={`Play line ${i + 1}`} onClick={() => playOne(i)}><IconPlay width={14} height={14} /></button>
               <div className="r-body">
                 {hidden ? (
-                  <button type="button" className="r-hidden" onClick={() => setShownLines((x) => new Set(x).add(i))}>Listen, then tap to show</button>
+                  <div className={`r-check${waiting === i ? " ask" : ""}`} dir="ltr">
+                    <span className="small">{waiting === i ? "Did you understand it?" : playing === i ? "Listen…" : "Listen, then:"}</span>
+                    <div className="chips">
+                      <button type="button" className="chip" onClick={() => answer(i, 3)}>Understood</button>
+                      <button type="button" className="chip" onClick={() => answer(i, 2)}>Partly</button>
+                      <button type="button" className="chip" onClick={() => answer(i, 1)}>Didn't</button>
+                    </div>
+                  </div>
                 ) : (
                   <Line lang={lang} s={sn} d={d} className="big-line" mark={mark} onWord={(tok) => { setPop({ tok, s: sn }); void speak(tok.r && lang === "ja" ? tok.r : tok.t, lang); }} />
                 )}
                 {(prefs.showTr || focus === i) && !hidden && <p className="r-tr" dir="ltr">{sn.tr}</p>}
+                {!hidden && (t.heard?.[i] === 1 || t.heard?.[i] === 2) && <span className="r-heard" dir="ltr">{t.heard[i] === 1 ? "Didn't get it" : "Partly"} by ear · a listening card now</span>}
                 {focus === i && (
                   <div className="r-tools" dir="ltr">
                     {canRecord() && <button type="button" className={`chip${tool === "shadow" ? " on" : ""}`} onClick={() => setTool(tool === "shadow" ? null : "shadow")}><IconMic width={16} height={16} /> Shadow</button>}
@@ -179,7 +221,7 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
         <button type="button" className="play-btn" aria-label={playing >= 0 ? "Pause" : paused >= 0 ? "Resume" : "Play all"} onClick={playAll}>{playing >= 0 ? <IconPause /> : <IconPlay />}</button>
         {(playing >= 0 || paused >= 0) && <button type="button" className="icon-btn subtle" aria-label="Stop" title="Stop" onClick={stopAll}><IconStop /></button>}
         <Seg label="Speed" value={rate} onChange={(v) => setRate(v)} options={[{ id: 0.65, label: "0.65×" }, { id: 0.8, label: "0.8×" }, { id: 1, label: "1×" }]} />
-        <button type="button" className={`icon-btn${hide ? " on" : " subtle"}`} aria-pressed={hide} aria-label="Listen first: hide the text" title="Listen first" onClick={() => { setHide(!hide); setShownLines(new Set()); }}><IconEye /></button>
+        <button type="button" className={`icon-btn${hide ? " on" : " subtle"}`} aria-pressed={hide} aria-label="Listen first: hide the text" title="Listen first" onClick={() => { stopAll(); setHide(!hide); setShownLines(new Set()); }}><IconEye /></button>
         <button type="button" className={`icon-btn${prefs.showTr ? " on" : " subtle"}`} aria-pressed={prefs.showTr} aria-label="Show translations" title="Translations" onClick={() => setPrefs({ showTr: !prefs.showTr })}><IconTranslate /></button>
       </div>
 
