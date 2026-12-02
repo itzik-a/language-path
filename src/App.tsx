@@ -15,7 +15,9 @@ import { Today } from "./views/Today";
 import { Words } from "./views/Words";
 import { Grammar } from "./views/Grammar";
 import { hasGrammar } from "./data/grammar";
-import { IconGrammar } from "./components/Icons";
+import { IconBlocks, IconGrammar } from "./components/Icons";
+import { Build } from "./views/Build";
+import { hasBuild } from "./state/build";
 
 const TABS: { id: View; label: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
   { id: "today", label: "Today", Icon: IconToday },
@@ -24,8 +26,8 @@ const TABS: { id: View; label: string; Icon: ComponentType<SVGProps<SVGSVGElemen
   { id: "words", label: "Words", Icon: IconWords },
 ];
 
-/** Which tab a view belongs to (review under Today; scripts and grammar under Words). */
-const tabOf = (v: View): View => (v === "review" ? "today" : v === "script" || v === "grammar" ? "words" : v);
+/** Which tab a view belongs to (review under Today; scripts and grammar under Words; build-up under Talk). */
+const tabOf = (v: View): View => (v === "review" ? "today" : v === "script" || v === "grammar" ? "words" : v === "build" ? "talk" : v);
 
 export function App() {
   const { view, sub } = useRoute();
@@ -45,7 +47,10 @@ export function App() {
         <LangSwitch />
         <nav className="side-nav" aria-label="Sections">
           {TABS.map(({ id, label, Icon }) => (
-            <a key={id} href={href(id)} aria-current={tab === id && !(view === "grammar" && hasGrammar(lang)) ? "page" : undefined}><Icon /><span>{label}</span></a>
+            <span key={id} className="side-group">
+              <a href={href(id)} aria-current={tab === id && !(view === "grammar" && hasGrammar(lang)) && !(view === "build" && hasBuild(lang)) ? "page" : undefined}><Icon /><span>{label}</span></a>
+              {id === "talk" && hasBuild(lang) && <a href={href("build")} className="side-sub" aria-current={view === "build" ? "page" : undefined}><IconBlocks /><span>Build-up</span></a>}
+            </span>
           ))}
           {hasGrammar(lang) && <a href={href("grammar")} className="side-sub" aria-current={view === "grammar" ? "page" : undefined}><IconGrammar /><span>Grammar</span></a>}
         </nav>
@@ -68,6 +73,7 @@ export function App() {
           : view === "talk" ? <Talk lang={lang} sub={sub} />
           : view === "script" ? <Script lang={lang} sub={sub} />
           : view === "grammar" ? <Grammar lang={lang} sub={sub} />
+          : view === "build" ? <Build lang={lang} sub={sub} />
           : <Words lang={lang} sub={sub} />}
       </main>
 

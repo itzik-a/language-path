@@ -153,6 +153,21 @@ Sluka (a reading extension) does three proven things this app didn't. Its own me
 
 Status 2026-12-02: F1–F3 built and live. Checked in headless Chrome (phone and desktop widths, light and dark, Spanish): the common-words sheet, importing an EPUB and subtitles, a part opened without Claude, the listening check and a hear card in reviews. Not yet tried: a part annotated by real Claude calls, "Next words" with a real key, large books on the iPhone (estimate speed), Japanese and Arabic imports on a real screen.
 
+## 7d. Build-up sessions (2026-12-02)
+
+Audio lessons in the style of Michel Thomas and Language Transfer, which I find the best way into a new language: the structure is built with me one small piece at a time, and I work out each sentence myself instead of memorising rules. Why it works (Solity's analysis of the method): every answer is something I produce myself (the generation effect, retrieval practice); one new piece at a time, combined straight away with everything I have (low load, sentences from the first minute); earlier pieces come back at growing gaps, mixed in with the new ones; I hear the right version straight after my try; grammar comes out of the examples, never as a table. Its weak spots (few words, slow clear speech only, a lot of English) are covered by the rest of the app: cards, frequency lists, stories, imports and the listening check. No course material is copied: Claude writes the sessions in this style.
+
+Starts with Greek, Arabic, Polish, Japanese and Portuguese (my beginner languages); the others can follow.
+
+- **B1 Sessions and the player**: Claude Opus writes numbered sessions per language, each about 40–60 steps (~15–20 minutes). A step is an optional short spoken explanation (a new piece, or a pattern pointed out), an English sentence to say, and the answer (other right answers too; kana for Japanese, Latin letters for Arabic). One new piece at a time, every prompt answerable with what came before; session n is given the pieces sessions 1 … n − 1 brought in, so it carries on and recycles them. The notes use what I already know: Hebrew roots and words for Arabic, Spanish for Portuguese (where it's the same, where it isn't: false friends, pt-PT forms), English words from Greek. The player says the prompt in an English voice, gives me time to say it out loud, then plays the answer in the language (Google voice when one is chosen); I tap Got it or Not quite, and misses come back a few steps later. Optional: say it into the microphone and the app compares. A hands-free mode moves on by itself after a pause (short / normal / long) and keeps the screen on. A session remembers where I stopped (synced). A wish for the next session ("ordering food") is optional.
+- **B2 Links**: steps I got "Not quite" become **"Say it" cards** in the daily reviews (English → say it, then hear and see it; at most 10 new a day). Each session names the grammar topics it touches; the topic page lists those sessions. Entry points: Talk (a card above the scenes), Today's Talk strand (the next session / step), and the sidebar under Talk.
+
+Decisions: sessions written by Claude in the method's style, never copied from a course; always Opus (a wrong form taught by ear sticks); English as the language of the prompts; misses go to the daily reviews as cards (spaced retrieval of whole sentences), capped like hear cards.
+
+Status 2026-12-02: B1–B2 built and live. Checked in headless Chrome (phone and desktop widths, light and dark; Greek, Arabic, Japanese with hand-made sessions): the session list, the player (show, Got it / Not quite, a miss put back, the end), hands-free and pause, a "Say it" card in reviews (Greeklish typed answer counted right), the links on Today, Talk and the sidebar. Not yet tried: a session written by real Claude calls, the English voice and timing on the iPhone, speech recognition of the answers on the iPhone.
+
+Not planned yet: audio that keeps playing with the iPhone screen locked (a web page's speech stops then; a whole session rendered into one audio track from Google clips might keep playing, to try later).
+
 ## 8. Decisions (2026-11-23)
 
 - 2026-11-24: Greek (modern, from zero) and European Portuguese (beginner-intermediate, knows Spanish) added.

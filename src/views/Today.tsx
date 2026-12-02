@@ -18,6 +18,7 @@ import { LANGS, type Lang } from "../types";
 import { hasGrammar } from "../data/grammar";
 import { dueDrills, suggestTopic } from "../state/grammar";
 import { IconGrammar } from "../components/Icons";
+import { BuildLink } from "../components/BuildLink";
 
 /** The Scripts & sounds link: a mark and what's there. */
 const SCRIPT_LINK: Record<Lang, [string, string]> = {
@@ -117,6 +118,7 @@ export function Today({ lang }: { lang: Lang }) {
           <a className="btn" href={href("talk")}>Start a conversation</a>
           {lastChat && !lastChat.review && <a className="btn ghost" href={href("talk", lastChat.id)}>Continue the last one</a>}
         </div>
+        <BuildLink lang={lang} className="strand-sub" />
         <span className="muted small">{todayT.turns} line{todayT.turns === 1 ? "" : "s"} said today · {Math.round(todayT.talkSec / 60)} min</span>
       </section>
 

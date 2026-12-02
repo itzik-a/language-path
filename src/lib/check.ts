@@ -86,3 +86,16 @@ export function checkForm(lang: Lang, typed: string, answers: string[]): Verdict
   // the rest (transliteration, romaji, harakat, kana) as for cards, without the one-letter "almost"
   return check(lang, typed, answers) === "right" ? "right" : "wrong";
 }
+
+export type Spoken = "right" | "close" | "off";
+
+/** How close a spoken sentence (from speech recognition) is to the answers: right (90% alike or more), close (70%),
+ *  or off. Spaces, punctuation and accents never count; Japanese is also compared with the answer's kana, since
+ *  recognition writes kanji or kana as it likes. */
+export function spokenMatch(lang: Lang, heard: string, answers: string[]): Spoken {
+  const key = (x: string) => foldAccents(lang, fold(lang, x));
+  const h = key(heard);
+  if (!h) return "off";
+  const best = Math.max(0, ...answers.filter(Boolean).map((a) => likeness(h, key(a))));
+  return best >= 0.9 ? "right" : best >= 0.7 ? "close" : "off";
+}

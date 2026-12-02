@@ -7,7 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod";
-import type { AppState, Drill, GTable, Lang, Sentence, Token } from "../types";
+import type { AppState, BuildStep, Drill, GTable, Lang, Sentence, Token } from "../types";
 import type { Topic } from "../data/grammar";
 import { isElided, LANG, stripHarakat } from "./langs";
 import { getPrefs, type Model } from "./prefs";
@@ -416,4 +416,64 @@ export async function wordForms(lang: Lang, w: { lemma: string; gloss: string; p
     user: `Give every form of: ${w.lemma} (${w.gloss}${w.pos ? `, ${w.pos}` : ""}).`,
   });
   return { tables: r.tables.map(cleanTable), note: r.note.trim() };
+}
+
+// ── build-up sessions ─────────────────────────────────────────
+
+const StepZ = z.object({
+  note: z.string().describe("what the teacher says before the prompt, in plain spoken English: brings in the new piece or points out a pattern to notice, one to three short sentences; \"\" for most steps (just the next sentence to say)"),
+  en: z.string().describe("the English sentence the learner says in the language; when English is ambiguous add a hint in brackets: (to a friend), (formal), (a woman speaking), (plural you)"),
+  answer: z.string().describe("the most natural way to say it in the target language, as a native speaker would"),
+  alts: z.array(z.string()).describe("other ways that are just as right (word order, a dropped pronoun, the other gender if the hint allows it); [] if none"),
+  reading: z.string().describe("Japanese: the answer in hiragana; Arabic: the answer in Latin transliteration (with long vowels marked: anā urīdu); other languages: \"\""),
+  fresh: z.string().describe("the new piece this step brings in, as 'target = English' (θέλω = I want; -s ending = you …); \"\" when the step only combines pieces already met"),
+});
+
+const BuildZ = z.object({
+  title: z.string().describe("a short English title for what this session builds, e.g. \"I want, I can, I have to\""),
+  pieces: z.array(z.string()).describe("every new piece this session brings in, as 'target = English', in the order they come"),
+  topics: z.array(z.string()).describe("ids from the grammar topic list that this session touches; [] if none"),
+  steps: z.array(StepZ).describe("45–60 steps, short sentences first, growing into longer combinations"),
+});
+
+/** What the notes may lean on, from what I already know. */
+const BUILD_BRIDGE: Partial<Record<Lang, string>> = {
+  ar: "The learner reads Hebrew: in notes, point out shared roots and patterns (كَتَبَ and כתב, the same binyan-like patterns, the article like ה-) when that makes a piece easier to work out. Give the Hebrew in Hebrew letters.",
+  pt: "The learner speaks Spanish well: in notes, say when Portuguese works like Spanish (so it comes for free) and warn where it differs (false friends, the European Portuguese forms and pronunciation, tu with its verb forms, estar a + infinitive, pronouns after the verb).",
+  el: "In notes, point out English words that come from Greek (τηλέφωνο telephone, θέατρο theatre) when they help to remember a word.",
+  ja: "Use the polite ます / です forms unless the hint says (casual). In notes, point out loanwords from English (コーヒー) when they help. Write the answer with common kanji.",
+  pl: "In notes, point out Polish words that look like English or international ones (telefon, kawa) when they help.",
+};
+
+/** One build-up session (always Claude Opus 5.5). `before`: the earlier sessions, oldest first. */
+export async function writeBuild(lang: Lang, o: { level: string; known: string; n: number; before: { n: number; title: string; pieces: string[] }[]; wish: string; topics: Topic[] }) {
+  const r = await ask(BuildZ, {
+    model: "claude-opus-5-5", effort: "medium", maxTokens: 32000, stream: true,
+    system: [
+      `You are a teacher of ${LANG[lang].name} writing an audio lesson for one learner. Language: ${LANG_RULES[lang]}`,
+      "Teach in the style of the best audio courses that build a language with the learner (the Michel Thomas way): the learner never memorises; you bring in one small piece at a time (a word, an ending, a pattern) and straight away have them use it, combined with everything they already have, by saying English sentences in the language. The learner works each sentence out, says it aloud, then hears the right answer.",
+      "Rules: every prompt must be answerable from the pieces met so far (this session's and the earlier sessions'); a new piece is always brought in by a note first. Explain structure as something to notice and work out, briefly, in friendly spoken English (no tables, no jargon without explaining it). Start each new piece with very short sentences, then grow them. Keep bringing back pieces from earlier steps and earlier sessions every few steps, mixed with the new ones, so nothing is left behind. Prefer useful, everyday sentences. Notes are spoken aloud: write them to be heard (no lists, no symbols, a target-language word only where it's needed).",
+      BUILD_BRIDGE[lang] ?? "",
+      lang === "ar" ? "Arabic: write every answer fully vowelled." : "",
+      `The learner says about their level: "${o.level}".`,
+      "Accuracy comes first: every answer must be correct, natural standard usage. Check each one before you write it.",
+    ].filter(Boolean).join("\n"),
+    user: [
+      `Write session ${o.n} of the course.`,
+      o.before.length
+        ? `Earlier sessions and the pieces they brought in (build on these and recycle them):\n${o.before.map((b) => `${b.n}. ${b.title}: ${b.pieces.join("; ")}`).join("\n")}`
+        : "This is the first session: start from what a beginner needs first, and from the words the learner already knows.",
+      `Words the learner knows or is learning (use them freely): ${o.known || "(very few yet)"}`,
+      o.wish.trim() ? `The learner would like this session to include: ${o.wish.trim()}` : "",
+      `Grammar topic list (for "topics"): ${o.topics.map((t) => `${t.id} = ${t.title}`).join("; ")}`,
+    ].filter(Boolean).join("\n"),
+  });
+  const ids = new Set(o.topics.map((t) => t.id));
+  const steps: BuildStep[] = r.steps.filter((st) => st.en.trim() && st.answer.trim()).map((st) => ({
+    note: st.note.trim(), en: st.en.trim(), answer: st.answer.trim(), alts: st.alts.map((a) => a.trim()).filter(Boolean),
+    ...(st.reading.trim() && (lang === "ja" || lang === "ar") ? { reading: st.reading.trim() } : {}),
+    ...(st.fresh.trim() ? { fresh: st.fresh.trim() } : {}),
+  }));
+  if (!steps.length) throw new ClaudeError("Claude's session came back empty. Try again.");
+  return { title: r.title.trim(), pieces: r.pieces.map((p) => p.trim()).filter(Boolean), topics: [...new Set(r.topics.filter((t) => ids.has(t)))], steps };
 }

@@ -46,6 +46,7 @@ export const seedState = (): AppState => ({
   days: [],
   lessons: [],
   gcards: [],
+  builds: [],
   usage: [],
   settings: defaultSettings(),
   updatedAt: 0,

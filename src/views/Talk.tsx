@@ -16,6 +16,7 @@ import { sentenceText } from "../lib/tokens";
 import { addSuggested, addTurn, live, logTime, newChat, removeChat, setChatReview } from "../state/actions";
 import { topicById, topicsFor } from "../data/grammar";
 import { getState, useAppState } from "../state/store";
+import { BuildLink } from "../components/BuildLink";
 import type { Chat, Lang, Sentence, Token, Turn } from "../types";
 
 const COMMON = [
@@ -59,6 +60,7 @@ function Scenes({ lang }: { lang: Lang }) {
         <h1 className="display">Talk</h1>
         <p className="muted">A short conversation at your level. Claude plays the other person, keeps it simple, and quietly corrects your lines.</p>
       </div>
+      <BuildLink lang={lang} />
       {!hasClaude() && <div className="card note-card"><p>Conversations need Claude. Add your API key in Settings → Claude.</p></div>}
       {chats.length > 0 && (
         <section className="text-group">

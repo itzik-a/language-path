@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setFetchForTests, writeBuild } from "../src/lib/claude";
+import { spokenMatch } from "../src/lib/check";
+import { topicsFor } from "../src/data/grammar";
+import { merge } from "../src/lib/merge";
+import { setPrefs } from "../src/lib/prefs";
+import { queue, SPEAK_NEW_PER_DAY } from "../src/lib/queue";
+import { Rating } from "../src/lib/srs";
+import { grade } from "../src/state/actions";
+import {
+  buildId, buildsForTopic, buildsOf, currentBuild, hasBuild, missStep, nextBuildN, saveBuild, setBuildAt, speakCardId, thinkSeconds,
+} from "../src/state/build";
+import { defaults, getState, normalize, replaceState } from "../src/state/store";
+import type { BuildStep } from "../src/types";
+
+const step = (en: string, answer: string, extra: Partial<BuildStep> = {}): BuildStep => ({ note: "", en, answer, alts: [], ...extra });
+const body = (n = 3) => ({
+  title: "I want", pieces: ["θέλω = I want"], topics: ["el-present"],
+  steps: Array.from({ length: n }, (_, i) => step(`I want ${i}`, `θέλω ${i}`)),
+});
+
+beforeEach(() => replaceState(defaults()));
+afterEach(() => setFetchForTests(undefined));
+
+describe("build-up sessions", () => {
+  it("starts with the five beginner languages", () => {
+    expect(["el", "ar", "pl", "ja", "pt"].every((l) => hasBuild(l as never))).toBe(true);
+    expect(hasBuild("es")).toBe(false);
+  });
+
+  it("numbers sessions in order and carries on with the first not finished", () => {
+    expect(nextBuildN(getState(), "el")).toBe(1);
+    const a = saveBuild("el", 1, body(), "", "claude-opus-5-5");
+    saveBuild("el", 2, body(), "food", "claude-opus-5-5");
+    expect(a).toBe(buildId("el", 1));
+    expect(nextBuildN(getState(), "el")).toBe(3);
+    expect(currentBuild(getState(), "el")!.n).toBe(1);
+    setBuildAt(a, 2);
+    expect(currentBuild(getState(), "el")!.at).toBe(2);
+    setBuildAt(a, 3); // past the last step: done, and starts at the top next time
+    const b1 = getState().builds.find((b) => b.id === a)!;
+    expect(b1.doneAt).toBeTruthy();
+    expect(b1.at).toBe(0);
+    expect(currentBuild(getState(), "el")!.n).toBe(2);
+    expect(buildsOf(getState(), "el")[1].wish).toBe("food");
+    expect(buildsForTopic(getState(), "el", "el-present")).toHaveLength(2);
+  });
+
+  it("turns a missed step into one Say it card, capped per day in the reviews", () => {
+    const id = saveBuild("pl", 1, body(SPEAK_NEW_PER_DAY + 3), "", "claude-opus-5-5");
+    expect(missStep(id, 0)).toBe(true);
+    expect(missStep(id, 0)).toBe(false); // once
+    const c = getState().cards.find((x) => x.id === speakCardId(id, 0))!;
+    expect(c.kind).toBe("speak");
+    expect(c.step!.step.answer).toBe("θέλω 0");
+    expect(getState().builds[0].missed).toEqual([0]);
+    for (let i = 1; i < SPEAK_NEW_PER_DAY + 3; i++) missStep(id, i);
+    expect(queue(getState(), "pl").fresh.filter((x) => x.kind === "speak")).toHaveLength(SPEAK_NEW_PER_DAY);
+    for (const x of getState().cards.filter((y) => y.kind === "speak").slice(0, SPEAK_NEW_PER_DAY)) grade(x.id, Rating.Good);
+    expect(queue(getState(), "pl").fresh.filter((x) => x.kind === "speak")).toHaveLength(0); // the day's 10 are used up
+  });
+
+  it("syncs sessions per item and loads older copies without them", () => {
+    const old = { ...defaults() } as Record<string, unknown>;
+    delete old.builds;
+    expect(normalize(old).builds).toEqual([]);
+    const a = { ...defaults(), builds: [{ id: "b_el_1", updatedAt: 5, lang: "el" as const, n: 1, ...body(), at: 2, missed: [], model: "m", writtenOn: "2026-12-02" }] };
+    const b = { ...defaults(), builds: [{ ...a.builds[0], updatedAt: 9, at: 1 }] };
+    expect(merge(a, b).builds[0].at).toBe(1);
+    expect(merge(a, { ...defaults(), builds: undefined } as never).builds).toHaveLength(1);
+  });
+
+  it("checks a spoken answer loosely and leaves longer answers more time", () => {
+    expect(spokenMatch("el", "Θέλω καφέ", ["θέλω καφέ."])).toBe("right");
+    expect(spokenMatch("el", "θελω καφε", ["Θέλω καφέ"])).toBe("right"); // accents don't count
+    expect(spokenMatch("pl", "Chce kawę", ["Chcę kawę."])).toBe("right");
+    expect(spokenMatch("pt", "eu quero um café por favor", ["Quero um café, por favor."])).toBe("right"); // an extra pronoun
+    expect(spokenMatch("pt", "quero um café", ["Quero um café, por favor."])).toBe("close");
+    expect(spokenMatch("pt", "bom dia", ["Quero um café, por favor."])).toBe("off");
+    expect(spokenMatch("ja", "コーヒーをください", ["コーヒーをください。", "こーひーをください"])).toBe("right");
+    expect(spokenMatch("ar", "أريد قهوة", ["أُرِيدُ قَهْوَةً"])).toBe("right"); // harakat don't count
+    expect(spokenMatch("pl", "", ["Tak."])).toBe("off");
+    const short = step("yes", "ναι"), long = step("I'd like to go to the sea tomorrow", "Θα ήθελα να πάω στη θάλασσα αύριο");
+    expect(thinkSeconds(long, "normal")).toBeGreaterThan(thinkSeconds(short, "normal"));
+    expect(thinkSeconds(short, "long")).toBeGreaterThan(thinkSeconds(short, "short"));
+  });
+});
+
+/** A streamed answer (server-sent events), as messages.stream() expects. */
+function fakeStream(payload: unknown) {
+  const sent: { body: Record<string, unknown> }[] = [];
+  setFetchForTests((async (_url: string | URL | Request, init?: RequestInit) => {
+    sent.push({ body: JSON.parse(String(init?.body)) });
+    const ev = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+    return new Response([
+      ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } }),
+      ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+      ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: JSON.stringify(payload) } }),
+      ev("content_block_stop", { index: 0 }),
+      ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 10 } }),
+      ev("message_stop", {}),
+    ].join(""), { status: 200, headers: { "content-type": "text/event-stream" } });
+  }) as typeof fetch);
+  return sent;
+}
+
+describe("writing a session", () => {
+  it("asks Opus, streamed, with the earlier sessions' pieces, and cleans the steps", async () => {
+    setPrefs({ claudeKey: "sk-ant-test", model: "claude-haiku-5-5" });
+    const raw = (en: string, answer: string, reading = "", fresh = "") => ({ note: "", en, answer, alts: [" "], reading, fresh });
+    const sent = fakeStream({
+      title: " Wanting things ", pieces: ["أُرِيدُ = I want", " "], topics: ["ar-pronouns", "made-up"],
+      steps: [{ ...raw("I want", "أُرِيدُ", " urīdu ", "أُرِيدُ = I want"), note: " Hebrew has רוצה. " }, raw("", "x"), raw("I want coffee", "أُرِيدُ قَهْوَةً", "urīdu qahwatan")],
+    });
+    const r = await writeBuild("ar", {
+      level: "from zero", known: "قهوة", n: 2, before: [{ n: 1, title: "Hello", pieces: ["مَرْحَبًا = hello"] }], wish: "ordering in a café", topics: topicsFor("ar"),
+    });
+    const req = sent[0].body;
+    expect(req.model).toBe("claude-opus-5-5");
+    expect(req.stream).toBe(true);
+    const user = (req.messages as { content: string }[])[0].content;
+    expect(user).toContain("Write session 2");
+    expect(user).toContain("1. Hello: مَرْحَبًا = hello");
+    expect(user).toContain("ordering in a café");
+    expect(String(req.system)).toContain("Hebrew");
+    expect(r.title).toBe("Wanting things");
+    expect(r.pieces).toEqual(["أُرِيدُ = I want"]);
+    expect(r.topics.every((t) => topicsFor("ar").some((x) => x.id === t))).toBe(true);
+    expect(r.steps).toHaveLength(2); // the one without English is dropped
+    expect(r.steps[0]).toEqual({ note: "Hebrew has רוצה.", en: "I want", answer: "أُرِيدُ", alts: [], reading: "urīdu", fresh: "أُرِيدُ = I want" });
+  });
+});

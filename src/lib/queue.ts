@@ -9,6 +9,8 @@ import { DAY, endOfToday, today, ymd } from "./dates";
 export const SCRIPT_NEW_PER_DAY = 12;
 /** Sentence listening cards from the listening check: at most this many new ones a day. */
 export const HEAR_NEW_PER_DAY = 10;
+/** "Say it" cards from build-up sessions: at most this many new ones a day. */
+export const SPEAK_NEW_PER_DAY = 10;
 const AHEAD_MS = 20 * 60_000;
 
 const startOfToday = () => endOfToday() - DAY + 1;
@@ -37,7 +39,9 @@ export function queue(s: AppState, lang: Lang, now = Date.now()): QueueInfo {
   const dueWords = new Set<string>();
   const sorted = [...cards].sort((a, b) => a.srs.due - b.srs.due);
   let scriptFreshToday = cards.filter((c) => c.kind === "script" && c.log.length && c.log[0][0] >= since).length;
-  let hearFreshToday = cards.filter((c) => c.kind === "hear" && c.log.length && c.log[0][0] >= since).length;
+  const freshToday = (kind: Card["kind"]) => cards.filter((c) => c.kind === kind && c.log.length && c.log[0][0] >= since).length;
+  let hearFreshToday = freshToday("hear");
+  let speakFreshToday = freshToday("speak");
 
   for (const c of sorted) {
     const st = c.srs.state;
@@ -62,6 +66,12 @@ export function queue(s: AppState, lang: Lang, now = Date.now()): QueueInfo {
       fresh.push(c);
       continue;
     }
+    if (c.kind === "speak") {
+      if (speakFreshToday >= SPEAK_NEW_PER_DAY) continue;
+      speakFreshToday++;
+      fresh.push(c);
+      continue;
+    }
     if (c.kind === "script") {
       if (scriptFreshToday >= SCRIPT_NEW_PER_DAY) continue;
       scriptFreshToday++;
@@ -76,8 +86,8 @@ export function queue(s: AppState, lang: Lang, now = Date.now()): QueueInfo {
   return { learningNow, due, fresh, ahead };
 }
 
-/** New cards: recognise before listen before cloze before a heard sentence before say. */
-const order = (c: Card) => ({ script: 0, recog: 1, listen: 2, cloze: 3, hear: 3.5, say: 4 })[c.kind] * 1e13 + c.updatedAt;
+/** New cards: recognise before listen before cloze before a heard sentence before a build-up sentence before say. */
+const order = (c: Card) => ({ script: 0, recog: 1, listen: 2, cloze: 3, hear: 3.5, speak: 3.7, say: 4 })[c.kind] * 1e13 + c.updatedAt;
 
 /** The next card to show, given how many were answered in this session. */
 export function nextCard(s: AppState, lang: Lang, answered: number, now = Date.now()): Card | null {

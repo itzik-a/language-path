@@ -11,6 +11,7 @@ import { WordPop } from "../components/WordPop";
 import { LEVEL_LABEL, topicById, topicsFor, type Level, type Topic } from "../data/grammar";
 import { checkForm, type Verdict } from "../lib/check";
 import { LANG } from "../lib/langs";
+import { useJob } from "../lib/jobs";
 import { hasClaude } from "../lib/prefs";
 import { href } from "../lib/route";
 import { speak, stopSpeaking } from "../lib/speech";
@@ -22,6 +23,7 @@ import {
   suggestTopic, topicProgress,
 } from "../state/grammar";
 import { getState, useAppState } from "../state/store";
+import { buildsForTopic } from "../state/build";
 import type { Drill, GCard, Lang, Sentence, Token } from "../types";
 
 export function Grammar({ lang, sub }: { lang: Lang; sub?: string }) {
@@ -107,52 +109,8 @@ function Overview({ lang }: { lang: Lang }) {
 
 // ── a topic ───────────────────────────────────────────────────
 
-/** Lessons being written right now, by topic: writing goes on if I leave the page, and the page shows it when I'm back.
-    How it ended goes in a toast wherever I am, and a failure's reason stays for the topic's page (`failed`) until
-    the next try, so leaving the page never hides why nothing came. */
-const writing = new Map<string, Promise<void>>();
-const failed = new Map<string, string>();
-
-/* A write takes Claude a few minutes and dies with the page (the app closed, sent to the background, or reloaded).
-   This device notes each write it starts (localStorage, topic → start time), so after a reload the topic page can say
-   the last try was cut off instead of showing nothing. Kept for an hour at most. */
-const LS_WRITING = "languagePath.writing";
-function marks(): Record<string, number> { try { return JSON.parse(localStorage.getItem(LS_WRITING) || "{}"); } catch { return {}; } }
-function mark(topic: string, on: boolean) {
-  const m = marks();
-  if (on) m[topic] = Date.now(); else delete m[topic];
-  localStorage.setItem(LS_WRITING, JSON.stringify(m));
-}
-/** The page is going away (reload, close): the write's request fails as it goes, and that must not clear its mark. */
-let leaving = false;
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => { leaving = true; });
+/** Lessons are written in the background of the page (src/lib/jobs.ts), keyed by topic id. */
 const CUT_OFF = "The last try was cut off: the app was closed or reloaded while Claude was still writing. Writing takes a few minutes; keep the app open on this page until the lesson appears.";
-function cutOff(topic: string): string {
-  const at = marks()[topic];
-  if (!at || writing.has(topic)) return "";
-  mark(topic, false);
-  if (Date.now() - at > 3_600_000) return "";
-  failed.set(topic, CUT_OFF); // shown like any failure until the next try
-  return CUT_OFF;
-}
-
-/** Keep the screen on while Claude writes (a locked phone suspends the page and the request with it). */
-async function keepAwake(): Promise<() => void> {
-  try {
-    const lock = await (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen");
-    return () => { void lock?.release().catch(() => {}); };
-  } catch { return () => {}; }
-}
-
-function useWriting(topic: string) {
-  const [busy, setBusy] = useState(writing.has(topic));
-  const [err, setErr] = useState(() => failed.get(topic) ?? cutOff(topic));
-  useEffect(() => {
-    const p = writing.get(topic);
-    if (p) void p.finally(() => { setBusy(false); setErr(failed.get(topic) ?? ""); });
-  }, [topic]);
-  return [busy, setBusy, err, setErr] as const;
-}
 
 function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
   const s = useAppState();
@@ -160,31 +118,20 @@ function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
   const lesson = lessonOf(s, topic.id);
   const p = topicProgress(s, topic.id);
   const mistakes = mistakesByTopic(s, lang).get(topic.id) ?? [];
-  const [busy, setBusy, err, setErr] = useWriting(topic.id);
+  const job = useJob(topic.id, CUT_OFF);
+  const { busy, err, setErr } = job;
   const [more, setMore] = useState(false);
   const [pop, setPop] = useState<{ tok: Token; s: Sentence } | null>(null);
   const [story, setStory] = useState(false);
   useEffect(() => () => stopSpeaking(), []);
 
-  const write = () => {
-    setBusy(true); setErr(""); failed.delete(topic.id); mark(topic.id, true);
-    const job = (async () => {
-      const release = await keepAwake();
-      try {
-        const claude = await import("../lib/claude");
-        const st = getState();
-        const r = await claude.writeLesson(lang, topic, { level: st.settings.lang[lang].level, known: claude.knownList(st, lang, 300) });
-        saveLesson(lang, topic.id, r, "claude-opus-5-5");
-        showToast(`The lesson "${topic.title}" is ready`);
-      } catch (e) {
-        if (leaving) return;
-        const msg = (e as Error).message || "Something went wrong.";
-        failed.set(topic.id, msg); setErr(msg);
-        showToast(`The lesson "${topic.title}" wasn't written: ${msg}`);
-      } finally { writing.delete(topic.id); if (!leaving) mark(topic.id, false); release(); setBusy(false); }
-    })();
-    writing.set(topic.id, job);
-  };
+  const write = () => job.start(async () => {
+    const claude = await import("../lib/claude");
+    const st = getState();
+    const r = await claude.writeLesson(lang, topic, { level: st.settings.lang[lang].level, known: claude.knownList(st, lang, 300) });
+    saveLesson(lang, topic.id, r, "claude-opus-5-5");
+    showToast(`The lesson "${topic.title}" is ready`);
+  }, (msg) => `The lesson "${topic.title}" wasn't written: ${msg}`);
   const rewrite = () => {
     if (window.confirm(`Write the "${topic.title}" lesson again?\n\nIt gets new tables, examples and exercises; your practice on the old exercises starts over.`)) write();
   };
@@ -227,6 +174,7 @@ function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
           )}
         </section>
         <MistakeList lang={lang} list={mistakes} />
+        <BuildList lang={lang} topic={topic.id} />
       </>
     );
   }
@@ -295,6 +243,7 @@ function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
       )}
 
       <MistakeList lang={lang} list={mistakes} />
+      <BuildList lang={lang} topic={topic.id} />
 
       <section className="card">
         {practise}
@@ -312,6 +261,21 @@ function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
       {pop && <WordPop lang={lang} tok={pop.tok} sentence={pop.s} onClose={() => setPop(null)} />}
       {story && <StorySheet lang={lang} grammar={topic} onClose={() => setStory(false)} />}
     </>
+  );
+}
+
+/** The build-up sessions that use this topic. */
+function BuildList({ lang, topic }: { lang: Lang; topic: string }) {
+  const s = useAppState();
+  const list = buildsForTopic(s, lang, topic);
+  if (!list.length) return null;
+  return (
+    <section className="card">
+      <h2>In build-up sessions</h2>
+      <ul className="points">
+        {list.map((b) => <li key={b.id}><a className="link" href={href("build", b.id)}>Session {b.n} · {b.title}</a></li>)}
+      </ul>
+    </section>
   );
 }
 

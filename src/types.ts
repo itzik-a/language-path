@@ -52,8 +52,9 @@ export interface Word extends Item {
   forms?: { tables: GTable[]; note: string; at: number };
 }
 
-/** hear: a sentence I didn't (fully) understand by ear in a text: hear it, then see it (listening check, Read) */
-export type CardKind = "recog" | "listen" | "say" | "cloze" | "script" | "hear";
+/** hear: a sentence I didn't (fully) understand by ear in a text: hear it, then see it (listening check, Read);
+    speak: a build-up step I got "Not quite": the English, say it, then hear and see it */
+export type CardKind = "recog" | "listen" | "say" | "cloze" | "script" | "hear" | "speak";
 
 /** FSRS card state, stored as plain numbers (ms) so it survives JSON. */
 export interface Srs {
@@ -80,6 +81,8 @@ export interface Card extends Item {
   cloze?: { sentence: Sentence; at: number };
   /** hear cards: the sentence (a copy, so the card outlives its text) and where it came from */
   line?: { sentence: Sentence; textId: string; i: number };
+  /** speak cards: the build-up step (a copy) and where it came from */
+  step?: { step: BuildStep; buildId: string; i: number };
   srs: Srs;
   /** reviews: [time in ms, rating 1–4] */
   log: [number, number][];
@@ -190,6 +193,45 @@ export interface GCard extends Item {
   log: [number, number][];
 }
 
+// ── build-up sessions ─────────────────────────────────────────
+
+/** One step of a build-up session: maybe a short explanation, then an English sentence to say in the language. */
+export interface BuildStep {
+  /** spoken before the prompt, in English: a new piece or a pattern; "" for most steps */
+  note: string;
+  /** the English sentence to say (a hint in brackets when English is ambiguous: "(to a friend)") */
+  en: string;
+  answer: string;
+  /** other right answers */
+  alts: string[];
+  /** Japanese: the answer in hiragana; Arabic: in Latin letters */
+  reading?: string;
+  /** the new piece this step brings in ("θέλω = I want"), if any */
+  fresh?: string;
+}
+
+/** A build-up session (src/views/Build.tsx), written by Claude Opus in order (n = 1, 2, …), kept and synced. */
+export interface Build extends Item {
+  lang: Lang;
+  n: number;
+  title: string;
+  steps: BuildStep[];
+  /** the new pieces it brings in ("target = English"): later sessions are given these to build on */
+  pieces: string[];
+  /** grammar topics it touches (src/data/grammar.ts ids) */
+  topics: string[];
+  /** what I asked it to include, if anything */
+  wish?: string;
+  /** the step to go on from */
+  at: number;
+  /** steps answered "Not quite" (in any go) */
+  missed: number[];
+  /** finished (the last time) */
+  doneAt?: number;
+  model: string;
+  writtenOn: string;
+}
+
 /** Counters for one day, language and device (each device writes its own, so sync never loses counts). */
 export interface DayLog extends Item {
   date: string;
@@ -253,6 +295,8 @@ export interface AppState {
   days: DayLog[];
   lessons: Lesson[];
   gcards: GCard[];
+  /** build-up sessions (absent in older copies) */
+  builds: Build[];
   /** Claude usage per month and device (absent in older copies) */
   usage: Usage[];
   settings: Settings;

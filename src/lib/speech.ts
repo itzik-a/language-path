@@ -122,12 +122,15 @@ function say(text: string, lang: Lang, mine: number, rate?: number): Promise<boo
 }
 
 function sayDevice(text: string, lang: Lang, mine: number, rate: number): Promise<boolean> {
+  // Russian stress marks are for the eye; some voices pause on them
+  return utter(spoken(text, lang), LANG[lang].bcp, voiceFor(lang), mine, rate);
+}
+
+function utter(text: string, bcp: string, v: SpeechSynthesisVoice | undefined, mine: number, rate: number): Promise<boolean> {
   if (!canSpeak()) return Promise.resolve(false);
   return new Promise((resolve) => {
-    // Russian stress marks are for the eye; some voices pause on them
-    const u = new SpeechSynthesisUtterance(spoken(text, lang));
-    u.lang = LANG[lang].bcp;
-    const v = voiceFor(lang);
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = bcp;
     if (v) u.voice = v;
     u.rate = rate;
     let done = false;
@@ -138,6 +141,21 @@ function sayDevice(text: string, lang: Lang, mine: number, rate: number): Promis
     // Safari sometimes never fires onend: give up after a generous estimate.
     setTimeout(() => finish(true), 4000 + text.length * 260 / (u.rate || 1));
   });
+}
+
+/** The best English voice on this device (for build-up prompts and notes). */
+export function englishVoice(): SpeechSynthesisVoice | undefined {
+  const score = (v: SpeechSynthesisVoice) =>
+    (/premium/i.test(v.name) ? 4 : 0) + (/enhanced|siri/i.test(v.name + v.voiceURI) ? 2 : 0) + (v.localService ? 1 : 0) + (/^en[-_](US|GB)/i.test(v.lang) ? 1 : 0);
+  return allVoices().filter((v) => v.lang.toLowerCase().startsWith("en")).sort((a, b) => score(b) - score(a))[0];
+}
+
+/** Speak English (always the device's voice). Resolves when it ends (or is stopped: then `false`). */
+export function speakEnglish(text: string, opts: { rate?: number } = {}): Promise<boolean> {
+  if (!text.trim() || !canSpeak()) return Promise.resolve(false);
+  stopSpeaking();
+  const v = englishVoice();
+  return utter(text, v?.lang.replace("_", "-") || "en-US", v, session, opts.rate ?? 1);
 }
 
 /** Speak several lines in order; onLine(i) before each, onLine(-1) at the end. Returns a stop function.
