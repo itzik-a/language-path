@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { annotate, ClaudeError, setFetchForTests, writeStory } from "../src/lib/claude";
+import { annotate, ClaudeError, describeWords, setFetchForTests, writeStory } from "../src/lib/claude";
 import { setPrefs } from "../src/lib/prefs";
 import { sentenceText } from "../src/lib/tokens";
 import { getState } from "../src/state/store";
@@ -89,6 +89,25 @@ describe("Claude jobs", () => {
 });
 
 import { chatTurn } from "../src/lib/claude";
+describe("next common words", () => {
+  it("sends the frequency list's next lemmas and cleans the entries", async () => {
+    setPrefs({ claudeKey: "sk-ant-test", model: "claude-opus-5-5" });
+    const sent = fake({
+      words: [{
+        lemma: "kawa", reading: "", translit: "", gloss: "coffee", pos: "noun (f)", note: "", root: "", hebrew: "",
+        example: { tokens: [tok("Piję", "pić", "I drink"), tok("kawę", "kawa", "coffee (acc.)"), tok(".")], tr: "I drink coffee." },
+      }],
+    });
+    const r = await describeWords("pl", { level: "beginner", lemmas: ["kawa", "Marek", "herbata"], want: 2 });
+    expect(r[0].lemma).toBe("kawa");
+    expect(sentenceText(r[0].example)).toBe("Piję kawę.");
+    const user = (sent[0].body.messages as { content: string }[])[0].content;
+    expect(user).toContain("kawa, Marek, herbata");
+    expect(user).toContain("at most 2");
+    expect((sent[0].body.output_config as { format: { type: string } }).format.type).toBe("json_schema");
+  });
+});
+
 describe("conversation", () => {
   it("returns the reply and a correction of my line", async () => {
     setPrefs({ claudeKey: "sk-ant-test", model: "claude-opus-5-5" });

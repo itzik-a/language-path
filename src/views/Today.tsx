@@ -5,6 +5,7 @@ import { IconFlame, IconNext } from "../components/Icons";
 import { MiniBars } from "../components/MiniBars";
 import { SuggestWords } from "../components/SuggestWords";
 import { coverage, knownSet } from "../lib/coverage";
+import { useFreq } from "../lib/freq";
 import { addDays, today } from "../lib/dates";
 import { LANG } from "../lib/langs";
 import { hasClaude, setPrefs } from "../lib/prefs";
@@ -49,7 +50,8 @@ export function Today({ lang }: { lang: Lang }) {
   const fc = useMemo(() => forecast(s, lang, 7), [s, lang]);
   const days = streak(s, lang);
   const recall = recallRate(s, lang);
-  const ks = useMemo(() => knownSet(s, lang), [s, lang]);
+  const freq = useFreq(lang);
+  const ks = useMemo(() => knownSet(s, lang, freq), [s, lang, freq]);
   const texts = live(s.texts).filter((t) => t.lang === lang);
   const nextText = texts.filter((t) => !t.readAt).map((t) => ({ t, c: coverage(lang, ks, t.sentences).pct })).sort((a, b) => b.c - a.c)[0];
   const easy = texts.filter((t) => t.readAt).map((t) => ({ t, c: coverage(lang, ks, t.sentences).pct })).sort((a, b) => b.c - a.c || (a.t.listens ?? 0) - (b.t.listens ?? 0))[0];

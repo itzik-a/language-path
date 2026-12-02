@@ -6,7 +6,8 @@ import { newWordsLeft } from "../lib/queue";
 import { newSrs, review, type Grade } from "../lib/srs";
 import { showToast } from "../lib/toast";
 import { lemmaReading } from "../lib/furigana";
-import { autoTranslit, wordKey } from "../lib/langs";
+import { autoTranslit, fold, wordKey } from "../lib/langs";
+import { lemmaKeys, type Freq } from "../lib/freq";
 import type { AppState, Card, CardKind, Chat, DayLog, Lang, LangSettings, Sentence, Text, Token, Turn, Word, WordStatus } from "../types";
 import { getState, update } from "./store";
 
@@ -16,6 +17,31 @@ export function setLangSettings(lang: Lang, patch: Partial<LangSettings>) {
   update((s) => {
     s.settings.lang[lang] = { ...s.settings.lang[lang], ...patch };
     s.settings.updatedAt = Date.now();
+  });
+}
+
+/** "I know the n most common words": they count as known from now on (no cards), and words of theirs waiting in my
+    queue are marked known. With Undo. */
+export function setKnownTop(lang: Lang, n: number, freq: Freq) {
+  const s0 = getState();
+  const before = s0.settings.lang[lang].knownTop ?? 0;
+  const top = new Set(freq.lemmas.slice(0, n).map((l) => fold(lang, l)));
+  const queued = s0.words.filter((w) => w.lang === lang && !w.deletedAt && w.status === "new" && lemmaKeys(lang, w.lemma).some((k) => top.has(k))).map((w) => w.id);
+  const ids = new Set(queued);
+  update((s) => {
+    const now = Date.now();
+    s.settings.lang[lang] = { ...s.settings.lang[lang], knownTop: n };
+    s.settings.updatedAt = now;
+    for (const w of s.words) if (ids.has(w.id)) { w.status = "known"; w.updatedAt = now; }
+  });
+  showToast(n ? `The ${n.toLocaleString("en")} most common words count as known${queued.length ? ` · ${queued.length} from your queue marked known` : ""}` : "No common words counted as known", {
+    label: "Undo",
+    run: () => update((s) => {
+      const now = Date.now();
+      s.settings.lang[lang] = { ...s.settings.lang[lang], knownTop: before };
+      s.settings.updatedAt = now;
+      for (const w of s.words) if (ids.has(w.id)) { w.status = "new"; w.updatedAt = now; }
+    }),
   });
 }
 

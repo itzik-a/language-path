@@ -8,6 +8,7 @@ import { Seg, useLocalState } from "../components/ui";
 import { WordPop } from "../components/WordPop";
 import { check, foldAccents, likeness } from "../lib/check";
 import { coverage, isKnown, knownSet } from "../lib/coverage";
+import { useFreq } from "../lib/freq";
 import { fold, LANG } from "../lib/langs";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { canRecord, playUrl, record, releaseMic } from "../lib/recorder";
@@ -30,7 +31,8 @@ function Library({ lang }: { lang: Lang }) {
   const s = useAppState();
   const [paste, setPaste] = useState(false);
   const [story, setStory] = useState(false);
-  const known = useMemo(() => knownSet(s, lang), [s, lang]);
+  const freq = useFreq(lang);
+  const known = useMemo(() => knownSet(s, lang, freq), [s, lang, freq]);
   const texts = live(s.texts).filter((t) => t.lang === lang).sort((a, b) => Number(!!a.readAt) - Number(!!b.readAt) || b.updatedAt - a.updatedAt);
   const fresh = texts.filter((t) => !t.readAt), read = texts.filter((t) => t.readAt);
 
@@ -89,7 +91,8 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
   const prefs = usePrefs();
   const d = useDisplay(lang);
   const t = s.texts.find((x) => x.id === id && !x.deletedAt);
-  const known = useMemo(() => knownSet(s, lang), [s, lang]);
+  const freq = useFreq(lang);
+  const known = useMemo(() => knownSet(s, lang, freq), [s, lang, freq]);
   const [playing, setPlaying] = useState(-1);
   /** Paused "Play all": the line it goes on from (-1: not paused). */
   const [paused, setPaused] = useState(-1);

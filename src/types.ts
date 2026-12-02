@@ -226,6 +226,8 @@ export interface LangSettings {
   knownKanji: string;
   /** script characters / rows marked known (charIds) */
   knownChars: string[];
+  /** "I know the N most common words" (src/lib/freq.ts): they count as known in coverage and for Claude; 0 = none */
+  knownTop: number;
 }
 
 export interface Settings {

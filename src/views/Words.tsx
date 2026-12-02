@@ -14,6 +14,8 @@ import { WordCards } from "./WordCards";
 import { SuggestWords } from "../components/SuggestWords";
 import { hasGrammar } from "../data/grammar";
 import { WordForms } from "../components/WordForms";
+import { CommonWords } from "../components/CommonWords";
+import { rankLabel, rankOf, useFreq } from "../lib/freq";
 
 type Filter = WordStatus | "all";
 
@@ -29,6 +31,7 @@ function WordList({ lang }: { lang: Lang }) {
   const [q, setQ] = useState("");
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [common, setCommon] = useState(false);
 
   const words = useMemo(() => live(s.words).filter((w) => w.lang === lang), [s.words, lang]);
   const count = (f: Filter) => (f === "all" ? words.length : words.filter((w) => w.status === f).length);
@@ -69,7 +72,13 @@ function WordList({ lang }: { lang: Lang }) {
       {filter === "new" && !picking && words.some((w) => w.status === "new") && (
         <p className="muted small">The queue: new words start, a few a day, in this order. Already know some? Tap <b>Select</b> and mark them known.</p>
       )}
-      {filter === "new" && !picking && <SuggestWords lang={lang} />}
+      {filter === "new" && !picking && (
+        <div className="btn-row">
+          <SuggestWords lang={lang} />
+          <button type="button" className="btn ghost sm" onClick={() => setCommon(true)}>Most common</button>
+        </div>
+      )}
+      {common && <CommonWords lang={lang} onClose={() => setCommon(false)} />}
 
       {shown.length === 0 ? (
         <div className="card empty"><p className="muted">{q ? "No word matches." : filter === "learning" ? "No words being learned yet. They start from the queue, a few each day." : "Nothing here yet."}</p></div>
@@ -135,8 +144,10 @@ function NoteEdit({ w }: { w: Word }) {
 function WordPage({ id, lang }: { id: string; lang: Lang }) {
   const s = useAppState();
   const d = useDisplay(lang);
+  const freq = useFreq(lang);
   const w = s.words.find((x) => x.id === id && !x.deletedAt);
   if (!w) return (<><a className="back" href={href("words")}><IconBack /> Words</a><div className="card"><p className="muted">This word was removed.</p></div></>);
+  const rank = freq && rankOf(freq, w.lemma);
   return (
     <>
       <a className="back" href={href("words")}><IconBack /> Words</a>
@@ -154,6 +165,7 @@ function WordPage({ id, lang }: { id: string; lang: Lang }) {
           {w.root && <div><dt>Root</dt><dd><bdi lang="ar" dir="rtl" className="lx-ar">{w.root}</bdi></dd></div>}
           {w.hebrew && <div><dt>Hebrew</dt><dd lang="he" dir="ltr">{w.hebrew}</dd></div>}
           <div><dt>Status</dt><dd>{STATUS_LABEL[w.status]}</dd></div>
+          {freq && <div><dt>How common</dt><dd>{rank ? `${rankLabel(rank)} most common` : "Not in the 10,000 most common"}</dd></div>}
         </dl>
         {w.note && <p className="note">{w.note}</p>}
       </section>

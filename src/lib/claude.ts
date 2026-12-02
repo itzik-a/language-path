@@ -122,11 +122,14 @@ const LANG_RULES: Record<Lang, string> = {
 
 const TOKEN_RULES = "Tokens: concatenating every t in order must give back the sentence exactly. Spaces and punctuation are their own tokens with l, g, r, x empty. Names get l = \"\".";
 
-/** The words I know or am learning, as a compact list (most recent first, capped). */
+/** The words I know or am learning, as a compact list (most recent first, capped), plus "the N most common words"
+    when I've said I know them (Words → Common words). */
 export function knownList(s: AppState, lang: Lang, max = 700): string {
   const ws = s.words.filter((w) => w.lang === lang && !w.deletedAt && (w.status === "known" || w.status === "learning"))
     .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max);
-  return ws.map((w) => (lang === "ar" ? stripHarakat(w.lemma) : w.lemma)).join(", ");
+  const list = ws.map((w) => (lang === "ar" ? stripHarakat(w.lemma) : w.lemma)).join(", ");
+  const top = s.settings.lang[lang].knownTop ?? 0;
+  return top > 0 ? `${list ? `${list}, and ` : ""}the ${top.toLocaleString("en")} most common words of the language` : list;
 }
 
 // ── jobs ──────────────────────────────────────────────────────
@@ -204,6 +207,21 @@ export async function suggestWords(lang: Lang, o: { level: string; have: string;
   const r = await ask(NextWordsZ, {
     system: `You pick vocabulary for a language learner. Language: ${LANG_RULES[lang]}\n${TOKEN_RULES} (for the example sentences)\nThe learner says about their level: "${o.level}". The learner reads Hebrew; for Arabic give a real Hebrew cognate when one exists (else ""), and the root.`,
     user: `Words the learner already has: ${o.have || "(none)"}\nSuggest the ${o.count} most frequent, useful words they don't have yet${o.topic ? `, around the topic: ${o.topic}` : ""}, roughly in order of frequency. Japanese: reading in hiragana, translit in romaji. Arabic: lemma fully vowelled, translit in Latin letters. Polish, Greek and Portuguese: translit "". Portuguese: words as used in Portugal; in note, flag a Spanish false friend or a word that differs from Brazil, else "".`,
+  });
+  return r.words.map((w) => ({ ...w, example: cleanSentence(lang, w.example) }));
+}
+
+/** Meanings, notes and examples for words picked from the frequency list (the next most common ones I don't have).
+    Claude leaves out names, interjections and anything that isn't a word of the language, and may correct the form. */
+export async function describeWords(lang: Lang, o: { level: string; lemmas: string[]; want: number }) {
+  const r = await ask(NextWordsZ, {
+    system: `You write vocabulary entries for a language learner. Language: ${LANG_RULES[lang]}\n${TOKEN_RULES} (for the example sentences)\nThe learner says about their level: "${o.level}". The learner reads Hebrew; for Arabic give a real Hebrew cognate when one exists (else ""), and the root.`,
+    user: [
+      `These are the most common words the learner doesn't have yet, most common first, from a frequency list of film and TV subtitles (lemmatised by a program, so a form may be off):`,
+      o.lemmas.join(", "),
+      `Write an entry for each one that is a real, useful word of the language, in the same order, at most ${o.want}. Skip names, interjections and fillers (oh, hey), English words, and anything that isn't a word of the language. Give each lemma in the dictionary form the rules above ask for (Arabic fully vowelled, German nouns capitalised, Russian with its stress mark, Spanish and Italian pronominal verbs with -se / -si only when that's how the word is used).`,
+      `Japanese: reading in hiragana, translit in romaji. Arabic: translit in Latin letters. Polish, Greek and Portuguese: translit "". Portuguese: in note, flag a Spanish false friend or a word that differs from Brazil, else "".`,
+    ].join("\n"),
   });
   return r.words.map((w) => ({ ...w, example: cleanSentence(lang, w.example) }));
 }
