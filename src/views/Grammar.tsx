@@ -233,8 +233,8 @@ function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
           <ul className="points">
             {lesson.mistakes.map((m, i) => (
               <li key={i}>
-                <span className="muted small"><s><Term lang={lang} text={m.wrong} d={d} /></s></span>
-                <button type="button" className="fix-better" onClick={() => void speak(m.right, lang)}><Term lang={lang} text={m.right} d={d} /></button>
+                <span className="muted small" dir={LANG[lang].dir}><s><Term lang={lang} text={m.wrong} d={d} /></s></span>
+                <button type="button" className="fix-better" dir={LANG[lang].dir} onClick={() => void speak(m.right, lang)}><Term lang={lang} text={m.right} d={d} /></button>
                 <span className="small"><Rich text={m.why} /></span>
               </li>
             ))}

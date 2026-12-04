@@ -238,6 +238,8 @@ window.__checks = function (o) {
     if (!/^(block|list-item|table-cell|flex|grid)$/.test(s.display)) continue;
     const t = (el.innerText || "").trim();
     if (!t || t.length > 400 || !/\s/.test(t) || firstStrong(t) !== "rtl") continue; // one word reads the same either way
+    // an Arabic word in English text ("كان and its sisters"), or a list of letters ("ا ب ت ث"), reads right either way
+    if (/[A-Za-z]{2}/.test(t) || t.split(/\s+/).every((w) => w.replace(/[\u064B-\u0652\u0670]/g, "").length <= 1)) continue;
     if (el.children.length > 0 && [...el.children].some((c) => /^(block|list-item|flex|grid)$/.test(cs(c).display))) continue; // a container: its blocks are checked
     if (s.direction === "ltr" && /^(start|left|-webkit-auto)$/.test(s.textAlign)) add("rtl", "medium", "Right-to-left text laid out left to right: “" + t.slice(0, 40) + "”", el);
   }

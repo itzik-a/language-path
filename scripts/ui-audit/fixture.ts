@@ -18,7 +18,8 @@ export const DEVICE = "auditdev";
 /** A line's words with their readings: Japanese kana, Arabic Latin letters, else the text. */
 function reading(lang: Lang, s: Sentence): string | undefined {
   if (lang === "ja") return s.tokens.map((t) => t.r ?? t.t).join("");
-  if (lang === "ar") return s.tokens.map((t) => t.x ?? t.t).join("");
+  // in Latin letters, as Claude writes it; the starter stories have none, so then no reading at all
+  if (lang === "ar") return s.tokens.some((t) => t.l && !t.x) ? undefined : s.tokens.map((t) => t.x ?? t.t).join("");
   return undefined;
 }
 
@@ -47,7 +48,7 @@ function lesson(lang: Lang, story: Text, now: number): Lesson | null {
       "A second paragraph, a little longer, so the text wraps over several lines on a phone and the spacing between paragraphs shows. *Italic* and **bold** words, as Claude writes them.",
     ],
     tables: [
-      { title: "Forms", cols: ["Word", "Form 1", "Form 2"], rows: [0, 3, 6, 9].filter((k) => words[k]).map((k) => ({ head: words[k].g ?? words[k].t, cells: [cell(words[k]), cell(words[k + 1] ?? words[k]), cell(words[k + 2] ?? words[k])] })), note: "A note under the table." },
+      { title: "Forms", cols: ["Word", "Form 1", "Form 2", "Form 3"], rows: [0, 3, 6, 9].filter((k) => words[k]).map((k) => ({ head: words[k].g ?? words[k].t, cells: [cell(words[k]), cell(words[k + 1] ?? words[k]), cell(words[k + 2] ?? words[k])] })), note: "A note under the table." },
     ],
     examples: story.sentences.slice(0, 3).map((s) => ({ s, focus: [s.tokens.findIndex((t) => t.l)] })),
     compare: lang === "ar" ? "Hebrew does the same: כתב, כותב, מכתב share a root, as كتب does here." : "English does something similar, but not quite: compare the examples above with their translations.",

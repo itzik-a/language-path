@@ -52,6 +52,17 @@ const base: Screen[] = [
   { id: "today", name: "Today", hash: "#today", bottom: true, core: true },
   { id: "review", name: "Review: a card's front", hash: "#review", core: true },
   { id: "review-shown", name: "Review: the answer shown", hash: "#review", steps: tapOrFail("Show answer"), bottom: true },
+  { id: "review-ahead", name: "Review: learning ahead (nothing due, cards due in minutes)", hash: "#review", steps: async (c) => {
+    // the new cards answered Good come back in 10 minutes: the review goes on with them
+    for (let k = 0; k < 12; k++) {
+      if (await c.p.eval<boolean>(`/Learning ahead/.test(document.querySelector(".review-count")?.textContent ?? "")`)) return;
+      if (!(await c.p.tapText("Show answer"))) break;
+      await sleep(150);
+      if (!(await c.p.tapText("Good"))) break;
+      await sleep(250);
+    }
+    c.fail("The review didn't get to learning ahead");
+  } },
   { id: "review-done", name: "Review: nothing left", hash: "#review", steps: async (c) => {
     for (let k = 0; k < 40; k++) {
       if (await c.p.tapText("Show answer")) { await sleep(150); await c.p.tapText("Easy"); await sleep(200); continue; }
@@ -119,6 +130,15 @@ const base: Screen[] = [
     await sleep(500);
   } },
 
+  { id: "sidebar-end", name: "The sidebar scrolled to its end (Grammar, the sync button)", hash: "#today", on: ["tablet", "mac"], core: true, steps: async ({ p, fail }) => {
+    await p.eval(`(() => { const s = document.querySelector(".sidebar"); s.scrollTop = s.scrollHeight; })()`);
+    await sleep(300);
+    const ok = await p.eval<string[]>(`[".side-nav a.side-sub[href='#grammar']", ".side-foot button"].filter((q) => {
+      const e = document.querySelector(q); if (!e) return true;
+      const r = e.getBoundingClientRect(); return r.bottom > innerHeight || r.top < 0;
+    })`);
+    if (ok.length) fail("Not reachable in the sidebar: " + ok.join(", "));
+  } },
   // ── settings ──
   { id: "settings", name: "Settings", hash: "#today", steps: settings, bottom: false, core: true },
   { id: "settings-end", name: "Settings, scrolled to the end", hash: "#today", steps: async (c) => {

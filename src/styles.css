@@ -17,7 +17,7 @@
   --on-accent: #FFFFFF;
   --good: #1F9D63;
   --good-soft: #E2F5EB;
-  --danger: #D23B3B;
+  --danger: #BE2E2E;
   --raised: #FFFFFF;
   --toast-bg: #1F1B17;
   --toast-ink: #F6F5F3;
@@ -225,7 +225,10 @@ kbd {
   .sidebar {
     position: sticky; top: 0; height: 100dvh;
     display: flex; flex-direction: column; gap: 18px;
-    padding: 18px 12px;
+    /* eleven languages and the sections don't fit a short screen (an iPad on its side): it scrolls, the sync
+       button still at the bottom when there's room */
+    overflow-y: auto; overscroll-behavior: contain;
+    padding: 18px 12px max(18px, env(safe-area-inset-bottom));
     border-right: 1px solid var(--line);
     background: var(--surface);
   }
@@ -505,6 +508,8 @@ input[type="date"].text-input, input[type="month"].text-input { -webkit-appearan
 .chev { color: var(--muted); flex: none; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .count { font-weight: 500; opacity: .7; margin-left: 2px; font-variant-numeric: tabular-nums; }
+/* on a tab that isn't chosen the label is already --muted: a fainter count would drop under 4.5:1 */
+.seg button:not([aria-pressed="true"]) .count { opacity: 1; }
 .switch-row { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 550; font-size: .92rem; cursor: pointer; }
 .voice-row { display: flex; gap: 8px; align-items: center; }
 .voice-row .select-box { flex: 1; min-width: 0; }
@@ -806,7 +811,7 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
   background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
   border-top: 1px solid var(--glass-line);
 }
-@media (min-width: 768px) { .composer { left: var(--sidebar-w); bottom: 0; padding: 12px 32px; } }
+@media (min-width: 768px) { .composer { left: var(--sidebar-w); bottom: 0; padding: 12px 32px calc(12px + env(safe-area-inset-bottom)); } }
 .composer .btn { flex: none; }
 .mic.live { background: var(--danger); color: #fff; animation: pulse 1.2s ease-in-out infinite; }
 .review-card { gap: 10px; }
@@ -912,3 +917,22 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
 .build-about > * + * { margin-top: 10px; }
 .build-about summary { cursor: pointer; font-weight: 600; min-height: 32px; line-height: 32px; }
 .build-pieces { display: grid; gap: 4px; padding-left: 1.1em; list-style: disc; }
+
+/* ---------- 44px tap targets on touch screens ----------
+   Controls that look smaller get an invisible hit area laid over them (absolute ::after), so they look the same. */
+@media (pointer: coarse) {
+  .seg button, .text-btn, .link, .fix-better, .cell-say { position: relative; }
+  .seg button::after { content: ""; position: absolute; inset: -4px 0; }
+  .seg button { min-width: 44px; }
+  .cell-say::after {
+    content: ""; position: absolute; top: -4px; bottom: -4px; left: 50%;
+    width: max(100%, 44px); transform: translateX(-50%);
+  }
+  .text-btn::after, .link::after {
+    content: ""; position: absolute; top: -6px; bottom: -6px; left: 50%;
+    width: max(calc(100% + 12px), 44px); transform: translateX(-50%);
+  }
+  .fix-better::after { content: ""; position: absolute; inset: -10px 0; }
+  .sidebar .lang-switch button { min-height: 44px; }
+  .build-about summary { min-height: 44px; line-height: 44px; }
+}

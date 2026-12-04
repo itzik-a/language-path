@@ -66,7 +66,7 @@ export function Review({ lang }: { lang: Lang; sub?: string }) {
     <div className="review">
       <div className="review-top">
         <a className="icon-btn subtle" href={href("today")} aria-label="Close"><IconClose width={20} height={20} /></a>
-        <span className="review-count" aria-live="polite">{card ? <><b>{left}</b> left{answered ? ` · ${answered} done` : ""}</> : ""}</span>
+        <span className="review-count" aria-live="polite">{card ? (left ? <><b>{left}</b> left{answered ? ` · ${answered} done` : ""}</> : <>Learning ahead{answered ? ` · ${answered} done` : ""}</>) : ""}</span>
         {last ? <button type="button" className="btn ghost sm" onClick={undo}>Undo</button> : <span style={{ width: 44 }} />}
       </div>
       {card ? (
