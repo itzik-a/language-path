@@ -7,9 +7,13 @@
    - Connecting is two steps: probe(token) finds the gist by filename (or not); then unlock(passphrase) opens
      it (or creates it, encrypted with a new random salt).
    - Each sync: read the gist, decrypt, merge with local (src/lib/merge.ts), encrypt and write back if anything changed.
-   - Runs on start, after a local change (2 s after the first, then at most once a minute while editing), when the app
-     comes back into view, when the network returns, and every 2 minutes while visible. Reads send the last ETag,
-     so an unchanged gist answers 304, which doesn't count toward GitHub's hourly limit. */
+   - When (one person, one device at a time, as in knowledge-path): every change is in localStorage at once (store.ts);
+     it goes to the gist on ⌘S, on Sync now, on leaving (the app hidden or closed, or on the Mac / iPad another app or
+     window taking the focus), and at the latest 10 minutes after the first unsynced change. Leaving with a change
+     sends it in one PATCH (`quickPush`: merged with the gist as last read, encrypted, `keepalive` when it fits), since
+     iOS gives a hidden app only a moment. The gist is read on start, when the app comes back to the front and when the
+     network returns; reads send the last ETag, so an unchanged gist answers 304, which doesn't count toward GitHub's
+     hourly limit. */
 import { useSyncExternalStore } from "react";
 import { cryptoReady, decrypt, deriveKey, encrypt, importKey, ITERATIONS, newSalt, readEnvelope, WrongKey } from "../lib/crypto";
 import { merge, serialize } from "../lib/merge";
@@ -175,13 +179,24 @@ async function writeRemote(s: AppState) {
 let chain: Promise<void> = Promise.resolve();
 let dirty = false;
 let debounce: ReturnType<typeof setTimeout> | undefined;
-const PUSH_GAP_MS = 60_000;
-let lastPush = 0;
 let slowDowns = 0;
+let firstChange = 0;
+/** At the latest this long after the first unsynced change, it goes out anyway (iOS may close the app before the
+    push on leaving lands; then the change would wait for the next time the app opens). */
+const SAFETY_MS = 10 * 60_000;
+/** a sync or quick push in flight */
+let running = false;
+/** when the gist was last read or written; the quick push needs a copy read since the app came to the front */
+let lastContact = 0;
+let shownAt = Date.now();
+/** keepalive bodies are limited to 64 KB in all; a bigger one goes as a plain request */
+const KEEPALIVE_MAX = 60_000;
+const PENDING = "Saved here · syncs when you leave";
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
 export function syncNow(manual = false): Promise<void> {
+  clearTimeout(debounce);
   const run = () => doSync(manual);
   chain = chain.then(run, run);
   return chain;
@@ -229,6 +244,8 @@ async function doSync(manual = false) {
   setStatus({ kind: "busy", text: "Syncing…" });
   const wasDirty = dirty;
   dirty = false;
+  firstChange = 0;
+  running = true;
   try {
     let remote: AppState | null;
     try {
@@ -243,11 +260,17 @@ async function doSync(manual = false) {
     const merged = remote ? merge(local, remote) : local;
     if (serialize(merged) !== serialize(local)) replaceState(merged);
     const now = getState();
-    if (!remote || serialize(now) !== serialize(remote)) { await writeRemote(now); lastPush = Date.now(); }
+    if (!remote || serialize(now) !== serialize(remote)) await writeRemote(now);
     slowDowns = 0;
-    setStatus({ kind: "ok", text: "Synced", detail: undefined, retryAt: undefined, last: Date.now() });
+    lastContact = Date.now();
+    setStatus(dirty
+      ? { kind: "pending", text: PENDING, detail: undefined, retryAt: undefined, last: Date.now() }
+      : { kind: "ok", text: "Synced", detail: undefined, retryAt: undefined, last: Date.now() });
   } catch (e) {
-    if (wasDirty) dirty = true;
+    if (wasDirty) { // keep the change queued: it goes on leaving, ⌘S, or in 10 minutes
+      dirty = true;
+      if (!firstChange) { firstChange = Date.now(); schedule(SAFETY_MS); }
+    }
     if (e instanceof Locked || e instanceof WrongKey) {
       if (cfg) { delete cfg.key; key = null; saveCfg(); }
       setStatus({ kind: "locked", text: "Passphrase needed", detail: e instanceof WrongKey ? "The saved key no longer opens the data in the gist. Enter the passphrase again." : e.message, retryAt: undefined });
@@ -260,7 +283,76 @@ async function doSync(manual = false) {
       console.warn("[sync]", e);
       setStatus({ kind: "offline", text: "Can't reach GitHub · saved here", retryAt: undefined, detail: "Couldn't reach api.github.com (offline, or the connection dropped). Changes are saved on this device and sync when it's reachable again." });
     }
+  } finally {
+    running = false;
   }
+}
+
+/** Send what's unsynced now (⌘S, leaving on the Mac / iPad). */
+export function uploadNow() {
+  if (cfg?.key && dirty) void syncNow(true);
+}
+
+/** Leaving with a change: merge it with the gist as last read, encrypt, and write it in one PATCH (a whole sync is a
+    read, then a write), with `keepalive` when the body fits, so the browser finishes it even if the app is
+    suspended. Only when the gist was read or written since the app came to the front, so another device's changes
+    since are already in. Returns false when it doesn't apply (then a normal sync is started). */
+function quickPush(): boolean {
+  const c = cfg;
+  if (!c?.key || !c.gistId || !c.salt || running || !lastRead || lastRead.gistId !== c.gistId || lastContact < shownAt) return false;
+  if (status.retryAt && Date.now() < status.retryAt) return false;
+  let remote: AppState;
+  try { remote = normalize(JSON.parse(lastRead.text)); } catch { return false; }
+  const text = serialize(merge(getState(), remote));
+  const gistId = c.gistId;
+  clearTimeout(debounce);
+  firstChange = 0;
+  dirty = false;
+  running = true;
+  if (text === lastRead.text) { running = false; setStatus({ kind: "ok", text: "Synced" }); return true; }
+  setStatus({ kind: "busy", text: "Syncing…" });
+  const send = async () => {
+    try {
+      const env = await encrypt(await getKey(), c.salt!, c.iter ?? ITERATIONS, text);
+      const body = JSON.stringify({ files: { [FILE]: { content: JSON.stringify(env) } } });
+      const init: RequestInit = {
+        method: "PATCH",
+        body,
+        cache: "no-store",
+        keepalive: body.length <= KEEPALIVE_MAX,
+        headers: {
+          Authorization: `Bearer ${c.token}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "Content-Type": "application/json",
+        },
+      };
+      let res: Response;
+      try { res = await fetch(`${API}/gists/${gistId}`, init); } catch (e) {
+        if (!init.keepalive) throw e;
+        res = await fetch(`${API}/gists/${gistId}`, { ...init, keepalive: false }); // a browser that won't keepalive this
+      }
+      noteQuota(res.headers);
+      if (!res.ok) throw new Error(`GitHub ${res.status}`);
+      const etag = res.headers.get("etag");
+      lastRead = etag ? { gistId, etag, text } : null;
+      lastContact = Date.now();
+      setStatus(dirty ? { kind: "pending", text: PENDING, last: Date.now() } : { kind: "ok", text: "Synced", detail: undefined, last: Date.now() });
+    } catch {
+      dirty = true; // the next sync sends it (merging finds it if it landed after all)
+      setStatus({ kind: "pending", text: PENDING });
+    } finally {
+      running = false;
+    }
+  };
+  chain = chain.then(send, send);
+  return true;
+}
+
+/** The app is going away (hidden, closed): send what's unsynced, the quick way when it can. */
+function leave() {
+  if (!cfg?.key || !dirty) return;
+  if (!quickPush()) void syncNow();
 }
 
 function schedule(ms: number) {
@@ -277,22 +369,34 @@ export function startSync() {
     if (!cfg?.key) return;
     dirty = true;
     if (status.retryAt && Date.now() < status.retryAt) { schedule(status.retryAt - Date.now() + 1000); return; }
-    setStatus({ kind: "pending", text: "Saved here · syncing soon" });
-    schedule(Math.max(2000, lastPush + PUSH_GAP_MS - Date.now()));
+    if (status.kind !== "busy") setStatus({ kind: "pending", text: PENDING });
+    // goes out on leaving or ⌘S; at the latest 10 minutes after the first change
+    if (!firstChange) { firstChange = Date.now(); schedule(SAFETY_MS); }
   });
 
   document.addEventListener("visibilitychange", () => {
     if (!cfg?.key) return;
-    if (document.visibilityState === "hidden") {
-      if (dirty) { clearTimeout(debounce); void syncNow(); }
-    } else if (dirty || !status.last || Date.now() - status.last > 10_000) {
-      void syncNow();
+    if (document.visibilityState === "hidden") leave();
+    else {
+      shownAt = Date.now();
+      if (dirty || !status.last || Date.now() - status.last > 10_000) void syncNow();
     }
   });
+  window.addEventListener("pagehide", leave);
+  // the Mac or iPad: another app or window took the focus while the page stays visible. A moment later, so that on
+  // the iPhone, where going to the background blurs first, the hidden page's quick push goes instead.
+  let blurTimer: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener("blur", () => {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => { if (document.visibilityState === "visible" && !document.hasFocus()) uploadNow(); }, 400);
+  });
+  // ⌘S anywhere: everything is saved here already; send it to the gist
+  window.addEventListener("keydown", (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
+    e.preventDefault();
+    if (cfg?.key) void syncNow(true);
+  }, true);
   window.addEventListener("online", () => { if (cfg?.key) void syncNow(); });
-  setInterval(() => {
-    if (cfg?.key && document.visibilityState === "visible" && status.kind !== "busy") void syncNow();
-  }, 120_000);
 
   if (cfg?.key) void syncNow();
 }
@@ -371,6 +475,7 @@ export function disconnect() {
   saveCfg();
   clearTimeout(debounce);
   dirty = false;
+  firstChange = 0;
   setStatus({ kind: "off", text: "On this device", last: undefined, detail: undefined, retryAt: undefined, quota: undefined });
 }
 
