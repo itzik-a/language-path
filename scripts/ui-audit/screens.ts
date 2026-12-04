@@ -1,0 +1,137 @@
+/* Every screen, sheet and flow the UI audit visits. A screen is a route (the URL hash) in a language, plus steps
+   (taps, typing) to reach a state. `core`: also on the short list (Bear style). `sweep`: the screens shown in every
+   one of the eleven languages, on the phone and the Mac. A hash function that gives null skips the screen (Build-up
+   in a language without it…). Add a screen when you add a page, sheet or flow. */
+import { sleep, type Page } from "./chrome.ts";
+import type { Lang } from "../../src/types";
+
+export type Ids = { story?: string; read?: string; chat?: string; chatOpen?: string; word?: string; topic?: string; topicNoLesson?: string; set?: string; sounds: boolean; build?: string; file: string };
+
+export interface Ctx {
+  p: Page;
+  lang: Lang;
+  ids: Ids;
+  fail: (message: string) => void;
+}
+
+export type DeviceKind = "phone" | "tablet" | "mac";
+
+export interface Screen {
+  id: string;
+  name: string;
+  hash: string | ((c: Ctx) => string | null);
+  /** the language (default Japanese: furigana, its own fonts) */
+  lang?: Lang;
+  steps?: (c: Ctx) => Promise<void>;
+  /** also screenshot the page scrolled to its end */
+  bottom?: boolean;
+  core?: boolean;
+  on?: DeviceKind[];
+}
+
+export const MAIN: Lang = "ja";
+export const SWEEP_LANGS: Lang[] = ["ja", "pl", "ar", "el", "pt", "ru", "es", "fr", "it", "de", "nl"];
+
+const enc = encodeURIComponent;
+const tapOrFail = (text: string, within = "body") => async ({ p, fail }: Ctx) => {
+  if (!(await p.tapText(text, within))) fail(`No “${text}” to tap`);
+  await sleep(500);
+};
+const settings = async ({ p, fail }: Ctx) => {
+  if (!(await p.tap(".topbar .gear, .side-foot button"))) fail("No settings button");
+  await sleep(600);
+};
+/** Tap the first word of the text (a token button) to open its card. */
+const tapWord = async ({ p, fail }: Ctx) => {
+  if (!(await p.tap(".main button.tok"))) fail("No word to tap in the text");
+  await sleep(500);
+};
+
+const base: Screen[] = [
+  // ── Today, review ──
+  { id: "today", name: "Today", hash: "#today", bottom: true, core: true },
+  { id: "review", name: "Review: a card's front", hash: "#review", core: true },
+  { id: "review-shown", name: "Review: the answer shown", hash: "#review", steps: tapOrFail("Show answer"), bottom: true },
+  { id: "review-done", name: "Review: nothing left", hash: "#review", steps: async (c) => {
+    for (let k = 0; k < 40; k++) {
+      if (await c.p.tapText("Show answer")) { await sleep(150); await c.p.tapText("Easy"); await sleep(200); continue; }
+      if (await c.p.eval<boolean>(`!!document.querySelector(".main input")`)) { await c.p.tap(".main input"); await c.p.key("Enter"); await sleep(200); await c.p.tapText("Easy"); await sleep(200); continue; }
+      break;
+    }
+    if (!(await c.p.eval<boolean>(`!!document.querySelector(".review-done")`))) c.fail("Didn't get to the end of the reviews");
+  } },
+
+  // ── Read ──
+  { id: "read", name: "Read: the library", hash: "#read", bottom: true, core: true },
+  { id: "reader", name: "A story", hash: (c) => (c.ids.story ? `#read/${enc(c.ids.story)}` : null), bottom: true, core: true },
+  { id: "reader-tr", name: "A story with translations", hash: (c) => (c.ids.story ? `#read/${enc(c.ids.story)}` : null), steps: async ({ p, fail }) => { if (!(await p.tap(`button[aria-label="Show translations"]`))) fail("No translations button"); await sleep(400); }, bottom: true },
+  { id: "reader-hide", name: "A story, listen first (text hidden)", hash: (c) => (c.ids.read ? `#read/${enc(c.ids.read)}` : null), steps: async ({ p, fail }) => { if (!(await p.tap(`button[aria-label="Listen first: hide the text"]`))) fail("No listen-first button"); await sleep(400); }, bottom: true },
+  { id: "reader-word", name: "A story, a word tapped", hash: (c) => (c.ids.story ? `#read/${enc(c.ids.story)}` : null), steps: tapWord, core: true },
+  { id: "reader-line", name: "A story, a line's tools (dictation)", hash: (c) => (c.ids.story ? `#read/${enc(c.ids.story)}` : null), steps: async (c) => {
+    if (!(await c.p.tap(`.main button[aria-label="Play line 2"]`))) return c.fail("No line to play");
+    await sleep(400);
+    if (!(await c.p.tapText("Dictation"))) c.fail("No Dictation in the line's tools");
+    await sleep(400);
+  } },
+  { id: "read-done", name: "A story read before (listening check)", hash: (c) => (c.ids.read ? `#read/${enc(c.ids.read)}` : null), bottom: true },
+  { id: "story-sheet", name: "Write me a story (sheet)", hash: "#read", steps: tapOrFail("Write me a story") },
+  { id: "paste-sheet", name: "Paste a text (sheet)", hash: "#read", steps: tapOrFail("Paste a text") },
+  { id: "file", name: "An imported file", hash: (c) => `#read/${enc(c.ids.file)}`, bottom: true },
+
+  // ── Talk ──
+  { id: "talk", name: "Talk: scenes", hash: "#talk", bottom: true, core: true },
+  { id: "chat", name: "A conversation with corrections and a review", hash: (c) => (c.ids.chat ? `#talk/${enc(c.ids.chat)}` : null), bottom: true, core: true },
+  { id: "chat-word", name: "A conversation, a word tapped", hash: (c) => (c.ids.chat ? `#talk/${enc(c.ids.chat)}` : null), steps: tapWord },
+  { id: "chat-open", name: "A conversation going on", hash: (c) => (c.ids.chatOpen ? `#talk/${enc(c.ids.chatOpen)}` : null), bottom: true },
+  { id: "chat-typing", name: "A conversation, typing (keyboard up)", hash: (c) => (c.ids.chatOpen ? `#talk/${enc(c.ids.chatOpen)}` : null), on: ["phone", "tablet"], steps: async ({ p, fail }) => {
+    if (!(await p.tap(".main textarea, .main input"))) return fail("No field to type my line");
+    await p.type("Hello");
+    if (p.device.touch) await p.setViewport(p.device.height - 336);
+    await sleep(700);
+  } },
+  { id: "build", name: "Build-up: sessions", hash: (c) => (c.ids.build ? "#build" : null), bottom: true },
+  { id: "build-session", name: "A build-up session", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), bottom: true },
+  { id: "build-step", name: "A build-up session, an answer shown", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), steps: async (c) => {
+    if (!(await c.p.tapText("Go on")) && !(await c.p.tapText("Start"))) return c.fail("No Start / Go on");
+    await sleep(800);
+    if (!(await c.p.tapText("Show answer"))) { await sleep(1500); await c.p.tapText("Show answer"); }
+    await sleep(600);
+  } },
+
+  // ── Words, scripts, grammar ──
+  { id: "words", name: "Words", hash: "#words", bottom: true, core: true },
+  { id: "word", name: "A word's page", hash: (c) => (c.ids.word ? `#words/${enc(c.ids.word)}` : null), bottom: true, core: true },
+  { id: "script", name: "Scripts & sounds", hash: "#script", bottom: true },
+  { id: "script-set", name: "A script (letters)", hash: (c) => (c.ids.set ? `#script/${enc(c.ids.set)}` : null), bottom: true },
+  { id: "script-char", name: "A letter tapped", hash: (c) => (c.ids.set ? `#script/${enc(c.ids.set)}` : null), steps: async ({ p, fail }) => { if (!(await p.tap(".char-cell"))) fail("No letter to tap"); await sleep(500); } },
+  { id: "script-quiz", name: "A script quiz", hash: (c) => (c.ids.set ? `#script/${enc(c.ids.set)}` : null), steps: async (c) => { await tapOrFail("Quiz me")(c); } },
+  { id: "kanji", name: "Kanji I know", hash: "#script/kanji" },
+  { id: "sounds", name: "Sounds (Polish)", lang: "pl", hash: "#script/sounds", bottom: true },
+  { id: "pairs", name: "Minimal pairs", hash: "#script/pairs", bottom: true },
+  { id: "grammar", name: "Grammar: topics", hash: "#grammar", bottom: true, core: true },
+  { id: "topic", name: "A grammar lesson", hash: (c) => (c.ids.topic ? `#grammar/${enc(c.ids.topic)}` : null), bottom: true, core: true },
+  { id: "topic-empty", name: "A grammar topic without its lesson", hash: (c) => (c.ids.topicNoLesson ? `#grammar/${enc(c.ids.topicNoLesson)}` : null) },
+  { id: "practice", name: "Grammar practice: a drill", hash: (c) => (c.ids.topic ? `#grammar/${enc(c.ids.topic)}/practice` : null) },
+  { id: "practice-wrong", name: "Grammar practice: a wrong answer", hash: (c) => (c.ids.topic ? `#grammar/${enc(c.ids.topic)}/practice` : null), steps: async ({ p, fail }) => {
+    if (!(await p.tap(".main input"))) return fail("No answer field");
+    await p.type("xyz"); await sleep(200);
+    if (!(await p.tapText("Check"))) fail("No Check button");
+    await sleep(500);
+  } },
+
+  // ── settings ──
+  { id: "settings", name: "Settings", hash: "#today", steps: settings, bottom: false, core: true },
+  { id: "settings-end", name: "Settings, scrolled to the end", hash: "#today", steps: async (c) => {
+    await settings(c);
+    await c.p.eval(`(() => { const d = document.querySelector("dialog[open]"); const sc = d && ([d, ...d.querySelectorAll("*")].find((e) => e.scrollHeight > e.clientHeight + 20 && getComputedStyle(e).overflowY !== "visible")); if (sc) sc.scrollTop = sc.scrollHeight; })()`);
+    await sleep(400);
+  } },
+];
+
+/** The screens each language gets (on the phone and the Mac, light). */
+const SWEEP = ["today", "review-shown", "read", "reader", "reader-word", "read-done", "chat", "chat-open", "words", "word", "script", "script-set", "grammar", "topic", "practice", "build-session"];
+
+export const SCREENS: (Screen & { sweep?: boolean })[] = [
+  ...base,
+  ...SWEEP_LANGS.filter((l) => l !== MAIN).flatMap((lang) => base.filter((s) => SWEEP.includes(s.id)).map((s) => ({ ...s, id: `${lang}-${s.id}`, name: `${s.name} · ${lang}`, lang, core: false, sweep: true }))),
+];

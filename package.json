@@ -12,7 +12,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "audit": "node scripts/ui-audit/run.ts",
+    "audit:report": "node scripts/ui-audit/report.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",
