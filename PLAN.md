@@ -128,6 +128,7 @@ Status 2026-11-23: 1–8 built and live. Checked: phone and desktop widths, ligh
 - Polish declension tables on noun / adjective pages.
 - A phone-friendly "hands-free" talk mode (listen → reply → listen) and pronunciation feedback.
 - Import from feed-path (articles in Polish / Japanese / Arabic) into Read.
+- Hosting (2026-12-05, for later; for all my Pages apps, not only this one): move from GitHub Pages to Cloudflare Pages or Netlify (both free and both build from a private repo), then make the repos private. GitHub Pages on a private repo needs a paid plan. The new URL is a new origin, so on each device: reinstall the PWA, and re-enter the Claude / Google keys and the gist token + passphrase (the data comes back from the gist). Update the deploy workflow, the CLAUDE.md Deploy section, and the "never commit a real export (the repo is public)" note.
 
 ## 7b. Grammar (2026-11-27)
 
