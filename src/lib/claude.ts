@@ -226,6 +226,30 @@ export async function describeWords(lang: Lang, o: { level: string; lemmas: stri
   return r.words.map((w) => ({ ...w, example: cleanSentence(lang, w.example) }));
 }
 
+const GlossesZ = z.object({
+  words: z.array(z.object({
+    n: z.number().describe("the word's number from the list"),
+    gloss: z.string().describe("short English meaning(s), the most common first, like a learner's dictionary: \"to eat\", \"cat\", \"quiet; calm\". A name: what it is, e.g. \"Tanaka (surname)\"; a fragment or ending: what it is, e.g. \"(past form of だ)\""),
+    pos: z.string().describe("kind of word, short: noun, verb (ru), verb (u), i-adjective, na-adjective, adverb, particle, pronoun, name…"),
+    reading: z.string().describe("Japanese: the usual hiragana reading of the dictionary form (correct the one given when it is wrong for the word's usual meaning); other languages: \"\""),
+    translit: z.string().describe("Japanese: romaji of that reading; Arabic: transliteration in Latin letters; other languages: \"\""),
+  })),
+});
+
+/** Meanings for words I have without one (imported word lists): a short gloss, the kind of word, and (Japanese) the
+    usual reading and romaji, for a batch of words. Answers come back by number, so a changed form can't mismatch. */
+export async function glossWords(lang: Lang, o: { level: string; words: { lemma: string; reading?: string }[] }) {
+  const r = await ask(GlossesZ, {
+    system: `You write short dictionary glosses for a language learner's word list. Language: ${LANG_RULES[lang]}\nThe learner says about their level: "${o.level}".`,
+    user: [
+      `Give every word below its meaning, numbered as given, one entry each, in the same order. The list came from another app, so a few entries are names, fragments or misread words: gloss them for what they are.`,
+      ...o.words.map((w, i) => `${i + 1}. ${w.lemma}${w.reading && w.reading !== w.lemma ? ` (${w.reading})` : ""}`),
+    ].join("\n"),
+    maxTokens: 16000,
+  });
+  return r.words.filter((w) => Number.isInteger(w.n) && w.n >= 1 && w.n <= o.words.length && w.gloss.trim());
+}
+
 /** A tiny request to check the key and model. */
 export async function testKey() {
   const r = await ask(z.object({ ok: z.string() }), { system: "Reply with ok = \"yes\".", user: "Test." , maxTokens: 2000 });

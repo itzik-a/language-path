@@ -884,6 +884,9 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
 .range { width: 100%; accent-color: var(--accent); height: 32px; }
 .common-next { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 .common-list { line-height: 1.7; }
+.fill-meanings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.fill-meanings p { margin: 0; flex: 1 1 12em; }
+.fill-meanings .form-error { flex-basis: 100%; }
 .import-plan { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 .import-plan p { margin: 0; }
 .import-list { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }

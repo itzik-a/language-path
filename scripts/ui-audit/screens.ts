@@ -37,6 +37,21 @@ const tapOrFail = (text: string, within = "body") => async ({ p, fail }: Ctx) =>
   if (!(await p.tapText(text, within))) fail(`No “${text}” to tap`);
   await sleep(500);
 };
+/** Words → Import a list, with a made-up Migaku export picked and the kanji switch on. */
+const pickList = async (c: Ctx) => {
+    await tapOrFail("Import a list")(c);
+    // A made-up Migaku export, handed to the file input as if picked.
+    const words = ["猫:ねこ", "犬:いぬ", "議員:ぎいん", "図書館:としょかん", "ベッド:べっど", "私:わたし", "良い:よい", "良い:いい", "鏡:かがみ:LEARNING", "は:は:IGNORED"]
+      .map((x) => { const [word, reading, status = "KNOWN"] = x.split(":"); return { word, reading, status, language: "ja" }; });
+    const json = JSON.stringify({ language: "ja", words });
+    await c.p.eval(`(() => { const i = document.querySelector('dialog[open] input[type=file]'); const dt = new DataTransfer();
+      dt.items.add(new File([${JSON.stringify(json)}], "migaku_ja_words.json", { type: "application/json" })); i.files = dt.files;
+      i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await sleep(400);
+    if (!(await c.p.tapText("Add their"))) c.fail("No kanji switch");
+    await sleep(300);
+  };
+
 const settings = async ({ p, fail }: Ctx) => {
   if (!(await p.tap(".topbar .gear, .side-foot button"))) fail("No settings button");
   await sleep(600);
@@ -112,18 +127,13 @@ const base: Screen[] = [
   // ── Words, scripts, grammar ──
   { id: "words", name: "Words", hash: "#words", bottom: true, core: true },
   { id: "import-words", name: "Import a word list (sheet)", hash: "#words", steps: tapOrFail("Import a list") },
-  { id: "import-words-plan", name: "Import a word list: what it would change", hash: "#words", steps: async (c) => {
-    await tapOrFail("Import a list")(c);
-    // A made-up Migaku export, handed to the file input as if picked.
-    const words = ["猫:ねこ", "犬:いぬ", "議員:ぎいん", "図書館:としょかん", "ベッド:べっど", "私:わたし", "良い:よい", "良い:いい", "鏡:かがみ:LEARNING", "は:は:IGNORED"]
-      .map((x) => { const [word, reading, status = "KNOWN"] = x.split(":"); return { word, reading, status, language: "ja" }; });
-    const json = JSON.stringify({ language: "ja", words });
-    await c.p.eval(`(() => { const i = document.querySelector('dialog[open] input[type=file]'); const dt = new DataTransfer();
-      dt.items.add(new File([${JSON.stringify(json)}], "migaku_ja_words.json", { type: "application/json" })); i.files = dt.files;
-      i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  { id: "import-words-plan", name: "Import a word list: what it would change", hash: "#words", steps: pickList },
+  { id: "words-no-meaning", name: "Words after an import (Fill in meanings)", hash: "#words", steps: async (c) => {
+    await pickList(c);
+    if (!(await c.p.tapText("Import 8 words"))) c.fail("No Import button");
+    await sleep(500);
+    if (!(await c.p.tapText("Known"))) c.fail("No Known filter");
     await sleep(400);
-    if (!(await c.p.tapText("Add their"))) c.fail("No kanji switch");
-    await sleep(300);
   } },
   { id: "word", name: "A word's page", hash: (c) => (c.ids.word ? `#words/${enc(c.ids.word)}` : null), bottom: true, core: true },
   { id: "script", name: "Scripts & sounds", hash: "#script", bottom: true },

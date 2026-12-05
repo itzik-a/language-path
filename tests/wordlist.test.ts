@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseWordList, planImport } from "../src/lib/wordlist";
-import { importWordList, startNewWords } from "../src/state/actions";
+import { fillGlosses, importWordList, startNewWords } from "../src/state/actions";
 import { defaults, getState, replaceState } from "../src/state/store";
 
 beforeEach(() => replaceState(defaults()));
@@ -88,5 +88,27 @@ describe("importing a list", () => {
     const again = planImport(getState(), "ja", list);
     expect(again.add.length + again.change.length).toBe(0);
     expect(again.same).toBe(1);
+  });
+});
+
+describe("filling in meanings", () => {
+  it("fills empty meanings, fixes imported readings, leaves meanings I have", () => {
+    importWordList(planImport(getState(), "ja", parseWordList("m.json", migaku([
+      { word: "金", reading: "きむ", status: "KNOWN" },
+      { word: "ベッド", reading: "べっど", status: "KNOWN" },
+    ]))));
+    const id = (l: string) => getState().words.find((w) => w.lang === "ja" && w.lemma === l)!.id;
+    const ids = [id("金"), id("ベッド"), id("私")];
+    const n = fillGlosses(ids, [
+      { n: 1, gloss: "money; gold", pos: "noun", reading: "かね", translit: "kane" },
+      { n: 2, gloss: "bed", pos: "noun", reading: "べっど", translit: "beddo" },
+      { n: 3, gloss: "SHOULD NOT REPLACE", pos: "", reading: "", translit: "" },
+    ]);
+    expect(n).toBe(2);
+    const w = (l: string) => getState().words.find((x) => x.lang === "ja" && x.lemma === l)!;
+    expect(w("金")).toMatchObject({ gloss: "money; gold", pos: "noun", reading: "かね", translit: "kane" });
+    expect(w("ベッド").reading).toBeUndefined();
+    expect(w("ベッド").gloss).toBe("bed");
+    expect(w("私").gloss).not.toBe("SHOULD NOT REPLACE");
   });
 });

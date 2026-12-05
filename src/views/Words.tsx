@@ -16,6 +16,7 @@ import { hasGrammar } from "../data/grammar";
 import { WordForms } from "../components/WordForms";
 import { CommonWords } from "../components/CommonWords";
 import { ImportWords } from "../components/ImportWords";
+import { FillMeanings, needsMeaning } from "../components/FillMeanings";
 import { rankLabel, rankOf, useFreq } from "../lib/freq";
 
 type Filter = WordStatus | "all";
@@ -36,6 +37,7 @@ function WordList({ lang }: { lang: Lang }) {
   const [importing, setImporting] = useState(false);
 
   const words = useMemo(() => live(s.words).filter((w) => w.lang === lang), [s.words, lang]);
+  const missing = useMemo(() => words.filter(needsMeaning).length, [words]);
   const count = (f: Filter) => (f === "all" ? words.length : words.filter((w) => w.status === f).length);
   const shown = useMemo(() => {
     const fq = fold(lang, q);
@@ -81,6 +83,7 @@ function WordList({ lang }: { lang: Lang }) {
           <button type="button" className="btn ghost sm" onClick={() => setImporting(true)}>Import a list</button>
         </div>
       )}
+      {!picking && <FillMeanings lang={lang} count={missing} />}
       {common && <CommonWords lang={lang} onClose={() => setCommon(false)} />}
       {importing && <ImportWords lang={lang} onClose={() => setImporting(false)} />}
 

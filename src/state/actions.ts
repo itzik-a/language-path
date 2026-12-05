@@ -403,6 +403,31 @@ export function importWordList(plan: ImportPlan, kanji = false): { added: number
   return { added, changed };
 }
 
+/** Meanings filled in by Claude (glossWords) for words that had none. A gloss is only set while the word still has
+    none; an imported word's reading is replaced (other apps' readings are machine-made, 金 → きむ), any other word's
+    only filled when missing. Returns how many words got a meaning. */
+export function fillGlosses(ids: string[], answers: { n: number; gloss: string; pos: string; reading: string; translit: string }[]): number {
+  let filled = 0;
+  update((s) => {
+    const now = Date.now();
+    for (const a of answers) {
+      const w = s.words.find((x) => x.id === ids[a.n - 1]);
+      if (!w || w.gloss) continue;
+      w.gloss = a.gloss.trim();
+      if (!w.pos && a.pos.trim()) w.pos = a.pos.trim();
+      const r = a.reading.trim();
+      if (w.lang === "ja" && r && (w.source === "import" || !w.reading)) {
+        if (fold("ja", r) !== fold("ja", w.lemma)) w.reading = r; else delete w.reading;
+      }
+      const tr = autoTranslit(w.lang, w.lemma) ?? a.translit.trim();
+      if (tr && (!w.translit || (w.source === "import" && w.lang === "ja"))) w.translit = tr;
+      w.updatedAt = now;
+      filled++;
+    }
+  });
+  return filled;
+}
+
 // ── chats ─────────────────────────────────────────────────────
 
 export function newChat(lang: Lang, scenario: string): string {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { annotate, ClaudeError, describeWords, setFetchForTests, writeStory } from "../src/lib/claude";
+import { annotate, ClaudeError, describeWords, glossWords, setFetchForTests, writeStory } from "../src/lib/claude";
 import { setPrefs } from "../src/lib/prefs";
 import { sentenceText } from "../src/lib/tokens";
 import { getState } from "../src/state/store";
@@ -104,6 +104,25 @@ describe("next common words", () => {
     const user = (sent[0].body.messages as { content: string }[])[0].content;
     expect(user).toContain("kawa, Marek, herbata");
     expect(user).toContain("at most 2");
+    expect((sent[0].body.output_config as { format: { type: string } }).format.type).toBe("json_schema");
+  });
+});
+
+describe("meanings for imported words", () => {
+  it("numbers the words with their readings and drops answers that don't match a number", async () => {
+    setPrefs({ claudeKey: "sk-ant-test", model: "claude-opus-5-5" });
+    const sent = fake({ words: [
+      { n: 1, gloss: "cat", pos: "noun", reading: "ねこ", translit: "neko" },
+      { n: 2, gloss: "money; gold", pos: "noun", reading: "かね", translit: "kane" },
+      { n: 7, gloss: "stray", pos: "noun", reading: "", translit: "" },
+      { n: 3, gloss: "", pos: "", reading: "", translit: "" },
+    ] });
+    const r = await glossWords("ja", { level: "beginner", words: [{ lemma: "猫", reading: "ねこ" }, { lemma: "金", reading: "きむ" }, { lemma: "は" }] });
+    expect(r.map((w) => w.n)).toEqual([1, 2]);
+    const user = (sent[0].body.messages as { content: string }[])[0].content;
+    expect(user).toContain("1. 猫 (ねこ)");
+    expect(user).toContain("2. 金 (きむ)");
+    expect(user).toContain("3. は");
     expect((sent[0].body.output_config as { format: { type: string } }).format.type).toBe("json_schema");
   });
 });
