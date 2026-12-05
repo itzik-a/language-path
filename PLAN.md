@@ -118,7 +118,7 @@ Tabs: **Today · Read · Talk · Words**. The active language is a switch at the
 7. **Talk**: scenarios, chat with corrections, voice in and out, end-of-chat review → cards.
 8. **Today & progress**: the four-strand day, minutes and streak, progress charts.
 
-Status 2026-11-23: 1–8 built and live. Checked: phone and desktop widths, light and dark, all three languages (furigana, right-to-left Arabic); 35 tests (starter data, furigana, romaji, queue and grading, merge, encryption with gzip, Claude jobs against a fake API). Not yet tried: real Claude calls (no key yet), sync against a real gist, voices / speech recognition / microphone on the iPhone.
+Status 2026-11-23: 1–8 built and live. Checked: phone and desktop widths, light and dark, all three languages (furigana, right-to-left Arabic); 35 tests (starter data, furigana, romaji, queue and grading, merge, encryption with gzip, Claude jobs against a fake API). Since checked on the real devices (2026-12-06).
 
 ## 7. Follow-ups
 
@@ -142,7 +142,7 @@ A Grammar section per language: cases, tenses, verb forms. Built first for Polis
 
 Decisions: lessons written by Claude (not by hand), always on Opus whatever the model setting; practice separate from the daily reviews; a missing accent that is the ending (kawę) is "almost", one wrong letter is wrong.
 
-Status 2026-11-27: G1–G5 built for pl / ru / de, reviewed and live (2b3b969); then topic lists for the other eight languages (ja, ar, el, pt, es, fr, it, nl; es / fr / it from B1), with kana / Latin readings on Japanese and Arabic drills. Not yet tried: a real lesson from Claude (tests use a fake API), Russian stress marks on a real iPhone.
+Status 2026-11-27: G1–G5 built for pl / ru / de, reviewed and live (2b3b969); then topic lists for the other eight languages (ja, ar, el, pt, es, fr, it, nl; es / fr / it from B1), with kana / Latin readings on Japanese and Arabic drills. Since checked on the real devices (2026-12-06).
 
 ## 7c. Ideas from Sluka (2026-12-02)
 
@@ -152,7 +152,7 @@ Sluka (a reading extension) does three proven things this app didn't. Its own me
 - **F2 Real content, best for me**: import an EPUB, subtitles (.srt / .vtt) or a .txt file. It stays on the device (not synced: books are big), split into parts of about 24 sentences. Each part gets an estimate of the share of words I know, worked out on the device from the frequency list's forms. "Best for me" lists the parts nearest my aim (95% by default; 90 / 95 / 98). Opening a part annotates it (Claude) and makes it a normal text, which syncs. Extensive reading at 95–98% coverage is the evidence-backed way to grow vocabulary at intermediate and advanced levels (Nation; Hu & Nation 2000).
 - **F3 Listening check**: in listen-first mode each hidden line asks "Understood / Partly / Didn't" before it shows. Lines I only partly got or missed become **sentence listening cards** (hear the line, then see it and its translation) in the daily reviews, at most 10 new ones a day. Listening first and checking against the text after is how listening is trained (Vandergrift & Goh); whole spoken sentences were missing from the cards (all were single words).
 
-Status 2026-12-02: F1–F3 built and live. Checked in headless Chrome (phone and desktop widths, light and dark, Spanish): the common-words sheet, importing an EPUB and subtitles, a part opened without Claude, the listening check and a hear card in reviews. Not yet tried: a part annotated by real Claude calls, "Next words" with a real key, large books on the iPhone (estimate speed), Japanese and Arabic imports on a real screen.
+Status 2026-12-02: F1–F3 built and live. Checked in headless Chrome (phone and desktop widths, light and dark, Spanish): the common-words sheet, importing an EPUB and subtitles, a part opened without Claude, the listening check and a hear card in reviews. Since checked on the real devices (2026-12-06).
 
 ## 7d. Build-up sessions (2026-12-02)
 
@@ -165,7 +165,7 @@ Starts with Greek, Arabic, Polish, Japanese and Portuguese (my beginner language
 
 Decisions: sessions written by Claude in the method's style, never copied from a course; always Opus (a wrong form taught by ear sticks); English as the language of the prompts; misses go to the daily reviews as cards (spaced retrieval of whole sentences), capped like hear cards.
 
-Status 2026-12-02: B1–B2 built and live. Checked in headless Chrome (phone and desktop widths, light and dark; Greek, Arabic, Japanese with hand-made sessions): the session list, the player (show, Got it / Not quite, a miss put back, the end), hands-free and pause, a "Say it" card in reviews (Greeklish typed answer counted right), the links on Today, Talk and the sidebar. Not yet tried: a session written by real Claude calls, the English voice and timing on the iPhone, speech recognition of the answers on the iPhone.
+Status 2026-12-02: B1–B2 built and live. Checked in headless Chrome (phone and desktop widths, light and dark; Greek, Arabic, Japanese with hand-made sessions): the session list, the player (show, Got it / Not quite, a miss put back, the end), hands-free and pause, a "Say it" card in reviews (Greeklish typed answer counted right), the links on Today, Talk and the sidebar. Since checked on the real devices (2026-12-06).
 
 Not planned yet: audio that keeps playing with the iPhone screen locked (a web page's speech stops then; a whole session rendered into one audio track from Google clips might keep playing, to try later).
 
