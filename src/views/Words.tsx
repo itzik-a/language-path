@@ -15,6 +15,7 @@ import { SuggestWords } from "../components/SuggestWords";
 import { hasGrammar } from "../data/grammar";
 import { WordForms } from "../components/WordForms";
 import { CommonWords } from "../components/CommonWords";
+import { ImportWords } from "../components/ImportWords";
 import { rankLabel, rankOf, useFreq } from "../lib/freq";
 
 type Filter = WordStatus | "all";
@@ -32,6 +33,7 @@ function WordList({ lang }: { lang: Lang }) {
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [common, setCommon] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const words = useMemo(() => live(s.words).filter((w) => w.lang === lang), [s.words, lang]);
   const count = (f: Filter) => (f === "all" ? words.length : words.filter((w) => w.status === f).length);
@@ -76,9 +78,11 @@ function WordList({ lang }: { lang: Lang }) {
         <div className="btn-row">
           <SuggestWords lang={lang} />
           <button type="button" className="btn ghost sm" onClick={() => setCommon(true)}>Most common</button>
+          <button type="button" className="btn ghost sm" onClick={() => setImporting(true)}>Import a list</button>
         </div>
       )}
       {common && <CommonWords lang={lang} onClose={() => setCommon(false)} />}
+      {importing && <ImportWords lang={lang} onClose={() => setImporting(false)} />}
 
       {shown.length === 0 ? (
         <div className="card empty"><p className="muted">{q ? "No word matches." : filter === "learning" ? "No words being learned yet. They start from the queue, a few each day." : "Nothing here yet."}</p></div>

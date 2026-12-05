@@ -45,7 +45,7 @@ export interface Word extends Item {
   example?: Sentence;
   /** order in the new-word queue (lower first) */
   rank: number;
-  source: "seed" | "text" | "chat" | "manual" | "claude";
+  source: "seed" | "text" | "chat" | "manual" | "claude" | "import";
   /** when it moved to learning (YYYY-MM-DD) */
   startedOn?: string;
   /** every form (declension / conjugation), written by Claude on request */

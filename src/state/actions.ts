@@ -8,6 +8,7 @@ import { showToast } from "../lib/toast";
 import { lemmaReading } from "../lib/furigana";
 import { autoTranslit, fold, wordKey } from "../lib/langs";
 import { lemmaKeys, type Freq } from "../lib/freq";
+import type { ImportPlan } from "../lib/wordlist";
 import type { AppState, Card, CardKind, Chat, DayLog, Lang, LangSettings, Sentence, Text, Token, Turn, Word, WordStatus } from "../types";
 import { getState, update } from "./store";
 
@@ -339,6 +340,67 @@ export function addSuggested(lang: Lang, words: Omit<Word, "id" | "updatedAt" | 
     }
   });
   return n;
+}
+
+/** A word list from another app (src/lib/wordlist.ts: planImport): new words added as known / ignored / first in the
+    queue, queued words the list knows marked known, and (Japanese, with `kanji`) its kanji added to "Kanji I know".
+    No cards for known words. With Undo. Returns how many words were added and changed. */
+export function importWordList(plan: ImportPlan, kanji = false): { added: number; changed: number } {
+  const lang = plan.lang;
+  const s0 = getState();
+  const ids = new Set([...plan.add.map((x) => wordKey(lang, x.word)), ...plan.change.map((c) => c.id)]);
+  const before = new Map(s0.words.filter((w) => ids.has(w.id)).map((w) => [w.id, structuredClone(w)]));
+  const kanjiBefore = s0.settings.lang.ja.knownKanji;
+  update((s) => {
+    const now = Date.now();
+    const ranks = s.words.filter((w) => w.lang === lang).map((w) => w.rank);
+    let front = Math.min(0, ...ranks) - plan.add.length - plan.change.length - 1;
+    let back = Math.max(0, ...ranks) + 1;
+    const rankFor = (status: Word["status"]) => (status === "new" ? front++ : back++);
+    for (const x of plan.add) {
+      const id = wordKey(lang, x.word);
+      const old = s.words.find((w) => w.id === id);
+      if (old) {
+        delete old.deletedAt;
+        old.status = x.status;
+        old.rank = rankFor(x.status);
+        if (!old.reading && x.reading) old.reading = x.reading;
+        old.updatedAt = now;
+        syncWordCards(s, old, now);
+        continue;
+      }
+      const tr = autoTranslit(lang, x.word);
+      s.words.push({ id, updatedAt: now, lang, lemma: x.word, gloss: "", status: x.status, rank: rankFor(x.status), source: "import", ...(x.reading ? { reading: x.reading } : {}), ...(tr ? { translit: tr } : {}) });
+    }
+    for (const c of plan.change) {
+      const w = s.words.find((x) => x.id === c.id);
+      if (!w) continue;
+      w.status = c.status;
+      if (c.front) w.rank = front++;
+      w.updatedAt = now;
+      syncWordCards(s, w, now);
+    }
+    if (kanji && plan.kanji.length) {
+      s.settings.lang.ja = { ...s.settings.lang.ja, knownKanji: s.settings.lang.ja.knownKanji + plan.kanji.join("") };
+      s.settings.updatedAt = now;
+    }
+  });
+  const added = plan.add.length, changed = plan.change.length;
+  showToast(`${added + changed} words imported`, {
+    label: "Undo",
+    run: () => update((s) => {
+      const now = Date.now();
+      for (const w of s.words) {
+        if (!ids.has(w.id)) continue;
+        const b = before.get(w.id);
+        if (b) Object.assign(w, b, { updatedAt: now });
+        else { w.deletedAt = now; w.updatedAt = now; }
+        syncWordCards(s, w, now);
+      }
+      if (kanji && plan.kanji.length) { s.settings.lang.ja = { ...s.settings.lang.ja, knownKanji: kanjiBefore }; s.settings.updatedAt = now; }
+    }),
+  });
+  return { added, changed };
 }
 
 // ── chats ─────────────────────────────────────────────────────
