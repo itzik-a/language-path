@@ -113,6 +113,11 @@ export function fixtureState(now = Date.now()): AppState {
       s.days.push(day);
     }
   }
+  // Japanese: some kanji known (a made-up set of common ones) and two kanji cards, one reviewed before
+  s.settings.lang.ja.knownKanji = "日人一大本出年会国見時中事分行自間生月前来上者方今言長後二入手気";
+  const srs = { stability: 0, difficulty: 0, elapsed_days: 0, scheduled_days: 0, learning_steps: 0, reps: 0, lapses: 0, state: 0 as const, due: now };
+  s.cards.push({ id: "c_kanji_雨", updatedAt: now, lang: "ja", kind: "kanji", kanji: "雨", srs, log: [], addedOn: today });
+  s.cards.push({ id: "c_kanji_思", updatedAt: now, lang: "ja", kind: "kanji", kanji: "思", srs: { ...srs, state: 2, stability: 6, difficulty: 5, reps: 3, scheduled_days: 6, due: now + 4 * DAY, last_review: now - 2 * DAY }, log: [[now - 2 * DAY, 3]], addedOn: ymd(now - 9 * DAY) });
   s.usage.push({ id: `u_${today.slice(0, 7)}_${DEVICE}`, updatedAt: now, month: today.slice(0, 7), device: DEVICE, calls: 42, usd: 1.37, last: now - 3600_000 });
   s.updatedAt = now;
   return s;

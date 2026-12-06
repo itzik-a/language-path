@@ -13,7 +13,9 @@ import { speak, stopSpeaking } from "../lib/speech";
 import { preview, Rating, type Grade } from "../lib/srs";
 import { sentenceText } from "../lib/tokens";
 import { sayWord } from "../lib/words";
-import { grade, startNewWords, undoGrade } from "../state/actions";
+import { KanjiFacts, kanjiSay } from "../components/KanjiFacts";
+import { loadKanji, useKanji } from "../lib/kanji";
+import { grade, startNewKanji, startNewWords, undoGrade } from "../state/actions";
 import { stepAnswers } from "../state/build";
 import { getState, useAppState } from "../state/store";
 import type { Card, Lang, Word } from "../types";
@@ -36,6 +38,8 @@ export function Review({ lang }: { lang: Lang; sub?: string }) {
     began.current = true;
     const n = startNewWords(lang);
     if (n) { setStarted(n); setCurrentId((id) => id ?? nextCard(getState(), lang, 0)?.id ?? null); }
+    // Japanese: today's new kanji (the list loads on demand)
+    if (lang === "ja") void loadKanji().then((d) => { if (d && startNewKanji(d)) setCurrentId((id) => id ?? nextCard(getState(), lang, 0)?.id ?? null); });
   }, [lang]);
   const [shown, setShown] = useState(false);
   const [last, setLast] = useState<Card | null>(null);
@@ -102,6 +106,8 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
   const d = useDisplay(lang);
   const word = card.wordId ? s.words.find((w) => w.id === card.wordId) : undefined;
   const ch = card.charId ? charById(card.charId) : undefined;
+  const kd = useKanji(card.kind === "kanji");
+  const kx = card.kanji ? kd?.byChar.get(card.kanji) : undefined;
   const [typed, setTyped] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [rate, setRate] = useState<number | undefined>(undefined);
@@ -111,6 +117,7 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
 
   const audio = () => {
     if (card.kind === "script" && ch) return void speak(ch.say, lang);
+    if (card.kind === "kanji") return void (kx && speak(kanjiSay(kx), lang));
     if (card.kind === "cloze" && card.cloze) return void speak(sentenceText(card.cloze.sentence), lang);
     if (card.kind === "hear" && card.line) return void speak(sentenceText(card.line.sentence), lang, { rate });
     if (card.kind === "speak" && card.step) return void speak(lang === "ja" && card.step.step.reading ? card.step.step.reading : card.step.step.answer, lang);
@@ -143,10 +150,11 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
     return () => window.removeEventListener("keydown", on);
   });
 
-  if (!word && !ch && !card.line && !card.step) return <section className="card"><p className="muted">This card's word was removed.</p><button type="button" className="btn" onClick={() => onGrade(Rating.Good)}>Skip</button></section>;
+  if (card.kind === "kanji" && !kd) return <section className="card"><p className="muted">Loading the kanji…</p></section>;
+  if (!word && !ch && !card.line && !card.step && !kx) return <section className="card"><p className="muted">This card's word was removed.</p><button type="button" className="btn" onClick={() => onGrade(Rating.Good)}>Skip</button></section>;
 
   const suggested: Grade | null = verdict === "right" ? Rating.Good : verdict === "almost" ? Rating.Hard : verdict === "wrong" ? Rating.Again : null;
-  const kindLabel = { recog: "What does it mean?", listen: "What do you hear?", say: "How do you say it?", cloze: "Which word is missing?", script: "How is it read?", hear: "Do you understand it?", speak: "Say it" }[card.kind];
+  const kindLabel = { recog: "What does it mean?", listen: "What do you hear?", say: "How do you say it?", cloze: "Which word is missing?", script: "How is it read?", hear: "Do you understand it?", speak: "Say it", kanji: "Its meaning and readings?" }[card.kind];
   const typing = card.kind === "say" || card.kind === "cloze" || card.kind === "speak";
   const kana = lang === "ja" && /[a-z]/i.test(typed) ? toKana(typed) : "";
 
@@ -173,6 +181,7 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
           <div className="flash-prompt"><span className="flash-gloss">{card.step.step.en}</span>{!shown && <span className="muted small">Say it out loud in {LANG[lang].name}.</span>}</div>
         )}
         {card.kind === "script" && ch && <span className={`flash-term char-big lx-${lang}`} lang={LANG[lang].bcp}>{ch.char}</span>}
+        {card.kind === "kanji" && kx && <span className="flash-term char-big kanji-big lx-ja" lang="ja">{kx.k}</span>}
         {card.kind === "hear" && (
           <div className="flash-prompt">
             <button type="button" className="play-big" aria-label="Play again" onClick={audio}><IconSpeaker width={40} height={40} /></button>
@@ -194,6 +203,7 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
         <div className="flash-back">
           {verdict && <p className={`verdict ${verdict}`}>{verdict === "right" ? "Right" : verdict === "almost" ? "Almost: check the spelling" : `You typed: ${typed}`}</p>}
           {card.kind === "script" && ch ? <ScriptBack ch={ch} />
+            : card.kind === "kanji" && kx ? <><KanjiFacts x={kx} /><a className="link small" href={href("script", "kanji")}>Kanji page</a></>
             : card.kind === "hear" && card.line ? <LineBack line={card.line} lang={lang} d={d} />
             : card.kind === "speak" && card.step ? <StepBack step={card.step} lang={lang} d={d} onPlay={audio} />
             : word && <WordBack word={word} lang={lang} d={d} kind={card.kind} onPlay={audio} />}

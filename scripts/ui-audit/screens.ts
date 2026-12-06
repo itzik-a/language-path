@@ -68,8 +68,8 @@ const base: Screen[] = [
   { id: "review", name: "Review: a card's front", hash: "#review", core: true },
   { id: "review-shown", name: "Review: the answer shown", hash: "#review", steps: tapOrFail("Show answer"), bottom: true },
   { id: "review-ahead", name: "Review: learning ahead (nothing due, cards due in minutes)", hash: "#review", steps: async (c) => {
-    // the new cards answered Good come back in 10 minutes: the review goes on with them
-    for (let k = 0; k < 12; k++) {
+    // the new cards answered Good come back in 10 minutes: the review goes on with them (new kanji cards too)
+    for (let k = 0; k < 30; k++) {
       if (await c.p.eval<boolean>(`/Learning ahead/.test(document.querySelector(".review-count")?.textContent ?? "")`)) return;
       if (!(await c.p.tapText("Show answer"))) break;
       await sleep(150);
@@ -140,7 +140,29 @@ const base: Screen[] = [
   { id: "script-set", name: "A script (letters)", hash: (c) => (c.ids.set ? `#script/${enc(c.ids.set)}` : null), bottom: true },
   { id: "script-char", name: "A letter tapped", hash: (c) => (c.ids.set ? `#script/${enc(c.ids.set)}` : null), steps: async ({ p, fail }) => { if (!(await p.tap(".char-cell"))) fail("No letter to tap"); await sleep(500); } },
   { id: "script-quiz", name: "A script quiz", hash: (c) => (c.ids.set ? `#script/${enc(c.ids.set)}` : null), steps: async (c) => { await tapOrFail("Quiz me")(c); } },
-  { id: "kanji", name: "Kanji I know", hash: "#script/kanji" },
+  { id: "kanji", name: "Kanji: the most used, known, in reviews", hash: "#script/kanji", bottom: true, steps: async ({ p, fail }) => {
+    for (let k = 0; k < 20 && !(await p.eval<boolean>(`!!document.querySelector(".kanji-band .kanji-cell")`)); k++) await sleep(150);
+    if (!(await p.eval<boolean>(`!!document.querySelector(".kanji-band .kanji-cell")`))) fail("The kanji list didn't load");
+  } },
+  { id: "kanji-detail", name: "Kanji: one tapped (meanings, readings, words)", hash: "#script/kanji", steps: async ({ p, fail }) => {
+    for (let k = 0; k < 20 && !(await p.eval<boolean>(`!!document.querySelector(".kanji-band .kanji-cell")`)); k++) await sleep(150);
+    // centred first: "nearest" would leave it under the phone's tab bar
+    await p.eval(`document.querySelector(".kanji-band .kanji-cell:not(.known)")?.scrollIntoView({ block: "center" })`);
+    await sleep(200);
+    if (!(await p.tap(".kanji-band .kanji-cell:not(.known)"))) fail("No kanji to tap");
+    await sleep(600);
+    if (!(await p.eval<boolean>(`!!document.querySelector("dialog[open] .kanji-detail")`))) fail("The kanji's sheet didn't open");
+  } },
+  { id: "review-kanji", name: "Review: a kanji card's answer", hash: "#review", bottom: true, steps: async (c) => {
+    for (let k = 0; k < 30; k++) {
+      await sleep(250);
+      if (await c.p.eval<boolean>(`!!document.querySelector(".kind-kanji")`)) { await tapOrFail("Show answer")(c); return; }
+      if (await c.p.tapText("Show answer")) { await sleep(150); await c.p.tapText("Good"); continue; }
+      if (await c.p.eval<boolean>(`!!document.querySelector(".main input")`)) { await c.p.tap(".main input"); await c.p.key("Enter"); await sleep(200); await c.p.tapText("Good"); continue; }
+      break;
+    }
+    c.fail("No kanji card came up");
+  } },
   { id: "sounds", name: "Sounds (Polish)", lang: "pl", hash: "#script/sounds", bottom: true },
   { id: "pairs", name: "Minimal pairs", hash: "#script/pairs", bottom: true },
   { id: "grammar", name: "Grammar: topics", hash: "#grammar", bottom: true, core: true },

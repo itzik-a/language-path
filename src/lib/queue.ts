@@ -1,7 +1,8 @@
 /* What to review next. Pure functions over the state, so they can be tested.
    - Cards in a learning step that are due now come first (the short "again in 1 minute" steps).
    - Then cards due today, most overdue first, at most one per word a day ("siblings" wait for tomorrow).
-   - New cards (from words started today) are mixed in: one after every few reviews.
+   - New cards (from words started today) are mixed in: one after every few reviews. Script, kanji, heard-sentence and
+     build-up cards have their own daily caps (kanji: the "new kanji a day" setting, which also tops them up).
    - When nothing else is left, a learning step due within 20 minutes is shown early. */
 import type { AppState, Card, Lang } from "../types";
 import { DAY, endOfToday, today, ymd } from "./dates";
@@ -42,6 +43,8 @@ export function queue(s: AppState, lang: Lang, now = Date.now()): QueueInfo {
   const freshToday = (kind: Card["kind"]) => cards.filter((c) => c.kind === kind && c.log.length && c.log[0][0] >= since).length;
   let hearFreshToday = freshToday("hear");
   let speakFreshToday = freshToday("speak");
+  let kanjiFreshToday = freshToday("kanji");
+  const kanjiPerDay = lang === "ja" ? s.settings.lang.ja.kanjiPerDay ?? 0 : 0;
 
   for (const c of sorted) {
     const st = c.srs.state;
@@ -72,6 +75,12 @@ export function queue(s: AppState, lang: Lang, now = Date.now()): QueueInfo {
       fresh.push(c);
       continue;
     }
+    if (c.kind === "kanji") {
+      if (kanjiFreshToday >= kanjiPerDay) continue;
+      kanjiFreshToday++;
+      fresh.push(c);
+      continue;
+    }
     if (c.kind === "script") {
       if (scriptFreshToday >= SCRIPT_NEW_PER_DAY) continue;
       scriptFreshToday++;
@@ -86,8 +95,9 @@ export function queue(s: AppState, lang: Lang, now = Date.now()): QueueInfo {
   return { learningNow, due, fresh, ahead };
 }
 
-/** New cards: recognise before listen before cloze before a heard sentence before a build-up sentence before say. */
-const order = (c: Card) => ({ script: 0, recog: 1, listen: 2, cloze: 3, hear: 3.5, speak: 3.7, say: 4 })[c.kind] * 1e13 + c.updatedAt;
+/** New cards: script, kanji, then recognise before listen before cloze before a heard sentence before a build-up
+    sentence before say. */
+const order = (c: Card) => ({ script: 0, kanji: 0.5, recog: 1, listen: 2, cloze: 3, hear: 3.5, speak: 3.7, say: 4 })[c.kind] * 1e13 + c.updatedAt;
 
 /** The next card to show, given how many were answered in this session. */
 export function nextCard(s: AppState, lang: Lang, answered: number, now = Date.now()): Card | null {

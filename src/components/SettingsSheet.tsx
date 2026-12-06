@@ -72,6 +72,12 @@ function LangSection({ lang }: { lang: Lang }) {
           <span className="muted small">"New kanji": readings only over kanji you haven't marked as known (Words → Scripts → Kanji).</span>
         </div>
       )}
+      {lang === "ja" && (
+        <>
+          <Stepper label="New kanji a day" value={s.kanjiPerDay ?? 0} min={0} max={30} step={1} onChange={(v) => setLangSettings(lang, { kanjiPerDay: v })} />
+          <span className="muted small">Kanji cards (meaning and readings), most used first. 0: none.</span>
+        </>
+      )}
       {lang === "ar" && (
         <label className="switch-row"><Switch on={s.harakat} onChange={(v) => setLangSettings(lang, { harakat: v })} label="Vowel marks" /> Vowel marks (harakat)</label>
       )}

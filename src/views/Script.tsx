@@ -1,14 +1,15 @@
 /* Scripts & sounds: kana tables, the Arabic alphabet and vowel marks, the Greek alphabet and letter pairs, the Russian
-   alphabet, known kanji, Polish, Portuguese and Russian sounds, minimal pairs. */
-import { useMemo, useState } from "react";
+   alphabet, Polish, Portuguese and Russian sounds, minimal pairs. Kanji have their own page (Kanji.tsx). */
+import { useState } from "react";
 import { IconBack, IconCheck, IconNext, IconSpeaker } from "../components/Icons";
 import { Term, useDisplay } from "../components/Lx";
 import { letterForms, PAIRS, SOUNDS, setsFor, SCRIPT_SETS, type ScriptChar, type ScriptSet } from "../data/scripts";
-import { hasKanji, kanjiIn, LANG } from "../lib/langs";
+import { LANG } from "../lib/langs";
 import { href } from "../lib/route";
 import { speak } from "../lib/speech";
 import { showToast } from "../lib/toast";
 import { addScriptCards, live, setLangSettings } from "../state/actions";
+import { KanjiPage } from "./Kanji";
 import { useAppState } from "../state/store";
 import type { Lang } from "../types";
 
@@ -29,6 +30,7 @@ function Overview({ lang }: { lang: Lang }) {
   const s = useAppState();
   const known = new Set(s.settings.lang[lang].knownChars);
   const scriptCards = live(s.cards).filter((c) => c.kind === "script" && c.lang === lang);
+  const kanjiCards = lang === "ja" ? live(s.cards).filter((c) => c.kind === "kanji" && !c.suspended).length : 0;
   return (
     <>
       <a className="back" href={href("words")}><IconBack /> Words</a>
@@ -59,7 +61,7 @@ function Overview({ lang }: { lang: Lang }) {
           <li>
             <a className="card link-card" href={href("script", "kanji")}>
               <span className="set-mark lx-ja" lang="ja">漢</span>
-              <span className="link-card-main"><b>Kanji I know</b><span className="muted small">{[...s.settings.lang.ja.knownKanji].length} kanji · furigana skips these</span></span>
+              <span className="link-card-main"><b>Kanji</b><span className="muted small">{[...s.settings.lang.ja.knownKanji].length} known{kanjiCards ? ` · ${kanjiCards} in reviews` : ""} · the most used, with their readings</span></span>
               <IconNext className="chev" />
             </a>
           </li>
@@ -279,72 +281,6 @@ function Quiz({ lang, pool, all, onDone }: { lang: Lang; pool: ScriptChar[]; all
             <button type="button" className="btn primary" autoFocus onClick={next}>{n + 1 >= ROUNDS ? "Finish" : "Next"}</button>
           </div>
         )}
-      </section>
-    </>
-  );
-}
-
-// ── kanji ─────────────────────────────────────────────────────
-
-function KanjiPage() {
-  const s = useAppState();
-  const known = s.settings.lang.ja.knownKanji;
-  const knownSet = useMemo(() => new Set([...known]), [known]);
-  const [text, setText] = useState("");
-  const [removing, setRemoving] = useState(false);
-  const inWords = useMemo(() => {
-    const ks = new Set<string>();
-    for (const w of live(s.words)) if (w.lang === "ja") for (const k of kanjiIn(w.lemma)) if (!knownSet.has(k)) ks.add(k);
-    return [...ks];
-  }, [s.words, knownSet]);
-
-  const add = (ks: string[]) => {
-    const next = [...new Set([...known, ...ks])].join("");
-    const n = [...next].length - [...known].length;
-    setLangSettings("ja", { knownKanji: next });
-    return n;
-  };
-  const remove = (k: string) => setLangSettings("ja", { knownKanji: [...known].filter((x) => x !== k).join("") });
-
-  return (
-    <>
-      <Back />
-      <div className="page-head">
-        <span className="eyebrow">Japanese</span>
-        <h1 className="display">Kanji I know</h1>
-        <p className="muted">Furigana (the small kana readings) appear only over kanji that aren't on this list, so text stays clean where you can read it.</p>
-      </div>
-      <section className="card">
-        <h2>Add kanji</h2>
-        <textarea className="text-input" rows={4} lang="ja" placeholder="Paste any text: a list of the kanji you know, a page from your textbook… Only the kanji are kept."
-          value={text} onChange={(e) => setText(e.target.value)} />
-        <div className="btn-row">
-          <button type="button" className="btn primary" disabled={!hasKanji(text)} onClick={() => { const n = add(kanjiIn(text)); setText(""); showToast(n ? `${n} kanji added` : "You had all of these already"); }}>
-            Add {kanjiIn(text).length || ""} kanji
-          </button>
-        </div>
-      </section>
-      {inWords.length > 0 && (
-        <section className="card">
-          <h2>In your words, not marked yet</h2>
-          <p className="muted small">Tap the ones you know.</p>
-          <div className="kanji-grid" lang="ja">
-            {inWords.map((k) => <button key={k} type="button" className="kanji-cell" onClick={() => add([k])}>{k}</button>)}
-          </div>
-        </section>
-      )}
-      <section className="card">
-        <div className="card-head">
-          <h2>Known · {[...known].length}</h2>
-          {known && <button type="button" className="btn ghost sm" onClick={() => setRemoving(!removing)}>{removing ? "Done" : "Remove some"}</button>}
-        </div>
-        {known ? (
-          <div className="kanji-grid" lang="ja">
-            {[...known].map((k) => removing
-              ? <button key={k} type="button" className="kanji-cell removing" aria-label={`Remove ${k}`} onClick={() => remove(k)}>{k}</button>
-              : <span key={k} className="kanji-cell">{k}</span>)}
-          </div>
-        ) : <p className="muted">None yet. Paste the kanji you know above (about 300, you said).</p>}
       </section>
     </>
   );

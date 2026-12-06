@@ -9,6 +9,7 @@ import { lemmaReading } from "../lib/furigana";
 import { autoTranslit, fold, wordKey } from "../lib/langs";
 import { lemmaKeys, type Freq } from "../lib/freq";
 import type { ImportPlan } from "../lib/wordlist";
+import { nextKanji, type KanjiData } from "../lib/kanji";
 import type { AppState, Card, CardKind, Chat, DayLog, Lang, LangSettings, Sentence, Text, Token, Turn, Word, WordStatus } from "../types";
 import { getState, update } from "./store";
 
@@ -103,6 +104,52 @@ export function addScriptCards(lang: Lang, charIds: string[]): number {
   return add.length;
 }
 
+// ── kanji ─────────────────────────────────────────────────────
+
+/** A kanji card this stable (days) puts its kanji in "Kanji I know" (no more furigana over it). */
+export const KANJI_KNOWN_DAYS = 21;
+
+const kanjiCardId = (k: string) => `c_kanji_${k}`;
+
+function putKanjiCard(s: AppState, k: string, now: number) {
+  const id = kanjiCardId(k);
+  const old = s.cards.find((c) => c.id === id);
+  if (old) { if (old.deletedAt || old.suspended) { delete old.deletedAt; delete old.suspended; old.updatedAt = now; } return; }
+  s.cards.push({ id, updatedAt: now, lang: "ja", kind: "kanji", kanji: k, srs: newSrs(now), log: [], addedOn: today() });
+}
+
+/** Kanji cards for these kanji (by hand, from the Kanji page); returns how many were new to the reviews. */
+export function addKanjiCards(ks: string[]): number {
+  const have = new Set(getState().cards.filter((c) => c.kind === "kanji" && !c.deletedAt && !c.suspended).map((c) => c.kanji));
+  const add = [...new Set(ks)].filter((k) => !have.has(k));
+  if (!add.length) return 0;
+  update((s) => { const now = Date.now(); for (const k of add) putKanjiCard(s, k, now); });
+  return add.length;
+}
+
+/** Kanji cards not seen yet (new, live). */
+export const unseenKanji = (s: AppState) => s.cards.filter((c) => c.kind === "kanji" && !c.deletedAt && !c.suspended && c.srs.state === 0).length;
+
+/** Keep the day's new kanji ready: tops the unseen kanji cards up to the daily number with the next kanji (in words I'm
+    learning first, then the most used; src/lib/kanji.ts nextKanji). The queue shows at most that many new a day, so
+    cards wait rather than pile up. Returns how many were added. */
+export function startNewKanji(d: KanjiData): number {
+  const s0 = getState();
+  const perDay = s0.settings.lang.ja.kanjiPerDay ?? 0;
+  const ks = nextKanji(d, s0, perDay - unseenKanji(s0));
+  if (!ks.length) return 0;
+  update((s) => { const now = Date.now(); for (const k of ks) putKanjiCard(s, k, now); });
+  return ks.length;
+}
+
+/** Mark a kanji known or not ("Kanji I know"). */
+export function setKanjiKnown(k: string, on: boolean) {
+  const known = getState().settings.lang.ja.knownKanji;
+  const has = known.includes(k);
+  if (on === has) return;
+  setLangSettings("ja", { knownKanji: on ? known + k : [...known].filter((x) => x !== k).join("") });
+}
+
 // ── cards ─────────────────────────────────────────────────────
 
 const cardId = (wordId: string, kind: CardKind) => `c_${wordId}_${kind}`;
@@ -180,6 +227,11 @@ export function grade(id: string, g: Grade): Card | undefined {
       const w = s.words.find((x) => x.id === c.wordId);
       if (w && w.status === "learning") addCard(s, w, "say", now);
     }
+    // A kanji I know well now: no more furigana over it.
+    if (c.kind === "kanji" && c.kanji && c.srs.stability >= KANJI_KNOWN_DAYS && !s.settings.lang.ja.knownKanji.includes(c.kanji)) {
+      s.settings.lang.ja = { ...s.settings.lang.ja, knownKanji: s.settings.lang.ja.knownKanji + c.kanji };
+      s.settings.updatedAt = now;
+    }
   });
   return before;
 }
@@ -187,7 +239,14 @@ export function grade(id: string, g: Grade): Card | undefined {
 export function undoGrade(prev: Card) {
   update((s) => {
     const i = s.cards.findIndex((x) => x.id === prev.id);
-    if (i >= 0) s.cards[i] = { ...prev, updatedAt: Date.now() };
+    const now = Date.now();
+    const cur = i >= 0 ? s.cards[i] : undefined;
+    // the answer being undone put its kanji in "Kanji I know": take it out again
+    if (prev.kind === "kanji" && prev.kanji && cur && prev.srs.stability < KANJI_KNOWN_DAYS && cur.srs.stability >= KANJI_KNOWN_DAYS) {
+      s.settings.lang.ja = { ...s.settings.lang.ja, knownKanji: [...s.settings.lang.ja.knownKanji].filter((x) => x !== prev.kanji).join("") };
+      s.settings.updatedAt = now;
+    }
+    if (i >= 0) s.cards[i] = { ...prev, updatedAt: now };
     bumpDay(s, prev.lang, { reviews: -1 });
   });
 }

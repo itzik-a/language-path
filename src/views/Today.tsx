@@ -1,6 +1,6 @@
 /* Today: the four strands (Nation) for the active language: cards (focused study), read & listen (input),
    talk (output), fluency (easy material, faster); the other languages' reviews; progress. */
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { IconFlame, IconNext } from "../components/Icons";
 import { MiniBars } from "../components/MiniBars";
 import { SuggestWords } from "../components/SuggestWords";
@@ -12,7 +12,8 @@ import { hasClaude, setPrefs } from "../lib/prefs";
 import { dayTotals, minutes, recallRate, streak } from "../lib/progress";
 import { forecast, newWordsLeft, queue } from "../lib/queue";
 import { go, href } from "../lib/route";
-import { live, startNewWords } from "../state/actions";
+import { live, startNewKanji, startNewWords } from "../state/actions";
+import { loadKanji } from "../lib/kanji";
 import { useAppState } from "../state/store";
 import { LANGS, type Lang } from "../types";
 import { hasGrammar } from "../data/grammar";
@@ -63,6 +64,9 @@ export function Today({ lang }: { lang: Lang }) {
 
   const start = () => { startNewWords(lang); go("review"); };
   const total = due + q.fresh.length + newToday;
+  const newKanji = q.fresh.filter((c) => c.kind === "kanji").length;
+  // Japanese: today's new kanji cards, ready before Start (the list loads on demand)
+  useEffect(() => { if (lang === "ja") void loadKanji().then((d) => { if (d) startNewKanji(d); }); }, [lang]);
   const fluency = (id: string) => {
     localStorage.setItem(`reader.rate.${lang}`, "1");
     localStorage.setItem("reader.hide", "true");
@@ -88,7 +92,7 @@ export function Today({ lang }: { lang: Lang }) {
           <div><b>{todayT.reviews}</b><span>done today</span></div>
         </div>
         {total > 0 ? (
-          <button type="button" className="btn primary" onClick={start}>Start{due ? ` · ${due} review${due === 1 ? "" : "s"}` : ""}{newToday ? ` + ${newToday} new` : ""}</button>
+          <button type="button" className="btn primary" onClick={start}>Start{due ? ` · ${due} review${due === 1 ? "" : "s"}` : ""}{newToday + newKanji ? ` + ${newToday + newKanji} new` : ""}</button>
         ) : (
           <p className="muted">Cards are done for today. {fc[1] ? `${fc[1]} tomorrow.` : ""}</p>
         )}

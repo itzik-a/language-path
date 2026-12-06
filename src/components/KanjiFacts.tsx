@@ -1,0 +1,61 @@
+/* A kanji's meanings, readings and example words (my own words first): on the back of a kanji card and on the
+   Kanji page. */
+import { kunParts, type KanjiInfo } from "../lib/kanji";
+import { speak } from "../lib/speech";
+import { sayWord } from "../lib/words";
+import { live } from "../state/actions";
+import { useAppState } from "../state/store";
+import { IconSpeaker } from "./Icons";
+import { Term, useDisplay } from "./Lx";
+
+const EXAMPLES = 4;
+
+/** Example words for a kanji: words of mine written with it (learning first), then the list's, `n` in all. */
+export function useKanjiExamples(x: KanjiInfo, n = EXAMPLES): { w: string; r: string; g: string; mine: boolean }[] {
+  const s = useAppState();
+  const order = { learning: 0, known: 1, new: 2, ignored: 3 };
+  const mine = live(s.words)
+    .filter((w) => w.lang === "ja" && w.status !== "ignored" && w.lemma.includes(x.k) && w.gloss)
+    .sort((a, b) => order[a.status] - order[b.status] || a.lemma.length - b.lemma.length)
+    .slice(0, 2)
+    .map((w) => ({ w: w.lemma, r: sayWord(w), g: w.gloss, mine: true }));
+  const out = [...mine];
+  for (const e of x.ex) { if (out.length >= n) break; if (!out.some((o) => o.w === e.w)) out.push({ ...e, mine: false }); }
+  return out;
+}
+
+export function KunReading({ kun }: { kun: string }) {
+  const p = kunParts(kun);
+  return <span className="kun">{p.post && "‑"}{p.stem}{p.oku && <span className="oku">{p.oku}</span>}{p.pre && "‑"}</span>;
+}
+
+export function KanjiFacts({ x, means = true }: { x: KanjiInfo; means?: boolean }) {
+  const d = useDisplay("ja");
+  const ex = useKanjiExamples(x);
+  return (
+    <div className="kanji-facts">
+      {means && <span className="flash-gloss">{x.means.slice(0, 4).join(", ")}</span>}
+      <dl className="kanji-readings" lang="ja">
+        {x.on.length > 0 && <div><dt>On</dt><dd>{x.on.join("、")}</dd></div>}
+        {x.kun.length > 0 && <div><dt>Kun</dt><dd>{x.kun.slice(0, 4).map((k, i) => <span key={k}>{i > 0 && "、"}<KunReading kun={k} /></span>)}</dd></div>}
+      </dl>
+      {ex.length > 0 && (
+        <ul className="kanji-ex">
+          {ex.map((e) => (
+            <li key={e.w}>
+              <button type="button" className="kanji-ex-row" onClick={() => void speak(e.r, "ja")} aria-label={`Hear ${e.w}`}>
+                <Term lang="ja" text={e.w} reading={e.r} d={{ ...d, furigana: "all" }} forceReading className="kanji-ex-term" />
+                <span className="kanji-ex-gloss">{e.g}{e.mine && <span className="tag">your word</span>}</span>
+                <IconSpeaker width={18} height={18} className="chev" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <span className="muted small">#{x.rank} most used · {x.strokes} strokes{x.grade >= 1 && x.grade <= 6 ? ` · school grade ${x.grade}` : x.grade === 8 ? " · jōyō" : ""}</span>
+    </div>
+  );
+}
+
+/** What to say for a kanji: its first example word (a kanji alone is often misread by the voice). */
+export const kanjiSay = (x: KanjiInfo) => x.ex[0]?.r ?? x.kun[0]?.replace(/[.-]/g, "") ?? x.on[0] ?? x.k;

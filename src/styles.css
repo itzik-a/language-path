@@ -943,3 +943,31 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
   .sidebar .lang-switch button { min-height: 44px; }
   .build-about summary { min-height: 44px; line-height: 44px; }
 }
+
+/* ── kanji (cards and the Kanji page) ── */
+.kanji-big { font-size: 4.4rem; line-height: 1.2; }
+.kanji-facts { display: grid; gap: 10px; justify-items: stretch; text-align: left; }
+.kanji-facts > .flash-gloss { text-align: center; }
+.kanji-readings { display: grid; gap: 4px; margin: 0; }
+.kanji-readings div { display: grid; grid-template-columns: 3em 1fr; gap: 8px; align-items: baseline; }
+.kanji-readings dt { font-size: .74rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.kanji-readings dd { margin: 0; font-size: 1.15rem; font-family: "Hiragino Sans", var(--font); }
+.kun .oku { color: var(--muted); }
+.kanji-ex { display: grid; gap: 0; border-top: 1px solid var(--line); }
+.kanji-ex li { border-bottom: 1px solid var(--line); }
+.kanji-ex-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; }
+.kanji-ex-term { font-size: 1.3rem; flex: none; }
+.kanji-ex-gloss { flex: 1; min-width: 0; font-size: .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kanji-ex-row .chev { flex: none; color: var(--muted); }
+.kanji-cell.known { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.kanji-cell.review { background: var(--accent-soft); color: var(--accent); }
+.kanji-cell.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.kanji-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; background: var(--surface-2); }
+.kanji-key.known { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+.kanji-key.review { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.kanji-band { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 4px; }
+.kanji-band-head { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; width: 100%; min-height: 52px; padding: 6px 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; }
+.kanji-band-head .meter { grid-column: 1 / -1; }
+.kanji-detail { display: grid; gap: 12px; }
+.kanji-detail > .kanji-big { text-align: center; }
+.credit { padding: 0 4px; }

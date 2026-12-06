@@ -5,7 +5,7 @@ import { learnWord, resetCard, suspendCard } from "../state/actions";
 import { useAppState } from "../state/store";
 import type { CardKind, Word } from "../types";
 
-export const KIND_LABEL: Record<CardKind, string> = { recog: "Recognise", listen: "Listen", say: "Say", cloze: "In a sentence", script: "Script", hear: "Sentence by ear", speak: "Sentence to say" };
+export const KIND_LABEL: Record<CardKind, string> = { recog: "Recognise", listen: "Listen", say: "Say", cloze: "In a sentence", script: "Script", hear: "Sentence by ear", speak: "Sentence to say", kanji: "Kanji" };
 
 export function WordCards({ w }: { w: Word }) {
   const s = useAppState();

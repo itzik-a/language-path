@@ -53,8 +53,9 @@ export interface Word extends Item {
 }
 
 /** hear: a sentence I didn't (fully) understand by ear in a text: hear it, then see it (listening check, Read);
-    speak: a build-up step I got "Not quite": the English, say it, then hear and see it */
-export type CardKind = "recog" | "listen" | "say" | "cloze" | "script" | "hear" | "speak";
+    speak: a build-up step I got "Not quite": the English, say it, then hear and see it;
+    kanji: a kanji (src/lib/kanji.ts): its meaning and readings */
+export type CardKind = "recog" | "listen" | "say" | "cloze" | "script" | "hear" | "speak" | "kanji";
 
 /** FSRS card state, stored as plain numbers (ms) so it survives JSON. */
 export interface Srs {
@@ -77,6 +78,8 @@ export interface Card extends Item {
   wordId?: string;
   /** script cards: the character's id in src/data/scripts.ts, e.g. "hira:ka" */
   charId?: string;
+  /** kanji cards: the kanji */
+  kanji?: string;
   /** cloze cards: the sentence and the token index to hide */
   cloze?: { sentence: Sentence; at: number };
   /** hear cards: the sentence (a copy, so the card outlives its text) and where it came from */
@@ -273,6 +276,8 @@ export interface LangSettings {
   sayAfterDays: number;
   /** Japanese: kanji I know, as one string */
   knownKanji: string;
+  /** Japanese: new kanji cards a day (most used first; 0 = none) */
+  kanjiPerDay: number;
   /** script characters / rows marked known (charIds) */
   knownChars: string[];
   /** "I know the N most common words" (src/lib/freq.ts): they count as known in coverage and for Claude; 0 = none */

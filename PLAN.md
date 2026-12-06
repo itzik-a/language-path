@@ -124,7 +124,7 @@ Status 2026-11-23: 1–8 built and live. Checked: phone and desktop widths, ligh
 
 - FSRS parameter optimisation from my own review logs (once there are a few thousand).
 - Arabic dialect (Levantine / Egyptian) as a conversation setting.
-- Kanji cards (meaning + reading) for kanji met in words.
+- ~~Kanji cards (meaning + reading) for kanji met in words.~~ Built 2026-12-07: the 2,311 most used kanji come with the app (KANJIDIC2 + JMdict), new kanji cards each day (5 by default, kanji in my words first, then the most used), and a kanji I know well drops its furigana. See the Kanji bullet in CLAUDE.md.
 - Polish declension tables on noun / adjective pages.
 - A phone-friendly "hands-free" talk mode (listen → reply → listen) and pronunciation feedback.
 - Import from feed-path (articles in Polish / Japanese / Arabic) into Read.
