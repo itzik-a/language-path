@@ -36,8 +36,8 @@ export function KanjiFacts({ x, means = true }: { x: KanjiInfo; means?: boolean 
     <div className="kanji-facts">
       {means && <span className="flash-gloss">{x.means.slice(0, 4).join(", ")}</span>}
       <dl className="kanji-readings" lang="ja">
-        {x.on.length > 0 && <div><dt>On</dt><dd>{x.on.join("、")}</dd></div>}
-        {x.kun.length > 0 && <div><dt>Kun</dt><dd>{x.kun.slice(0, 4).map((k, i) => <span key={k}>{i > 0 && "、"}<KunReading kun={k} /></span>)}</dd></div>}
+        {x.on.length > 0 && <div><dt lang="en">On</dt><dd>{x.on.join("、")}</dd></div>}
+        {x.kun.length > 0 && <div><dt lang="en">Kun</dt><dd>{x.kun.slice(0, 4).map((k, i) => <span key={k}>{i > 0 && "、"}<KunReading kun={k} /></span>)}</dd></div>}
       </dl>
       {ex.length > 0 && (
         <ul className="kanji-ex">
