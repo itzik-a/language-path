@@ -2,7 +2,7 @@
    know (pasted in, from my words, or learned through kanji cards) get no furigana. */
 import { useMemo, useState } from "react";
 import { IconBack, IconCheck } from "../components/Icons";
-import { KanjiFacts, kanjiSay } from "../components/KanjiFacts";
+import { KanjiFacts, KanjiHear, kanjiSay } from "../components/KanjiFacts";
 import { Sheet, Stepper } from "../components/ui";
 import { interval } from "../lib/dates";
 import { hasKanji, kanjiIn } from "../lib/langs";
@@ -143,7 +143,7 @@ function Detail({ k, d, known, card, onClose }: { k: string; d: KanjiData; known
   return (
     <Sheet title="Kanji" onClose={onClose}>
       <div className="kanji-detail">
-        <span className="char-big kanji-big lx-ja" lang="ja">{k}</span>
+        {x ? <KanjiHear x={x} /> : <span className="char-big kanji-big lx-ja" lang="ja">{k}</span>}
         {x ? <KanjiFacts x={x} /> : <span className="muted small">Not one of the most used kanji.</span>}
         <div className="btn-row">
           <button type="button" className={`chip${known ? " on" : ""}`} aria-pressed={known} onClick={() => setKanjiKnown(k, !known)}>

@@ -13,7 +13,7 @@ import { speak, stopSpeaking } from "../lib/speech";
 import { preview, Rating, type Grade } from "../lib/srs";
 import { sentenceText } from "../lib/tokens";
 import { sayWord } from "../lib/words";
-import { KanjiFacts, kanjiSay } from "../components/KanjiFacts";
+import { KanjiFacts, KanjiHear, kanjiSay } from "../components/KanjiFacts";
 import { loadKanji, useKanji } from "../lib/kanji";
 import { grade, startNewKanji, startNewWords, undoGrade } from "../state/actions";
 import { stepAnswers } from "../state/build";
@@ -181,7 +181,7 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
           <div className="flash-prompt"><span className="flash-gloss">{card.step.step.en}</span>{!shown && <span className="muted small">Say it out loud in {LANG[lang].name}.</span>}</div>
         )}
         {card.kind === "script" && ch && <span className={`flash-term char-big lx-${lang}`} lang={LANG[lang].bcp}>{ch.char}</span>}
-        {card.kind === "kanji" && kx && <span className="flash-term char-big kanji-big lx-ja" lang="ja">{kx.k}</span>}
+        {card.kind === "kanji" && kx && (shown ? <KanjiHear x={kx} /> : <span className="flash-term char-big kanji-big lx-ja" lang="ja">{kx.k}</span>)}
         {card.kind === "hear" && (
           <div className="flash-prompt">
             <button type="button" className="play-big" aria-label="Play again" onClick={audio}><IconSpeaker width={40} height={40} /></button>

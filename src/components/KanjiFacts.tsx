@@ -1,5 +1,6 @@
 /* A kanji's meanings, readings and example words (my own words first): on the back of a kanji card and on the
    Kanji page. */
+import type { ReactNode } from "react";
 import { kunParts, type KanjiInfo } from "../lib/kanji";
 import { speak } from "../lib/speech";
 import { sayWord } from "../lib/words";
@@ -24,6 +25,24 @@ export function useKanjiExamples(x: KanjiInfo, n = EXAMPLES): { w: string; r: st
   return out;
 }
 
+/** A kun reading as the voice should say it: "た.べる" → "たべる", "-どき" → "どき". */
+const kunSay = (kun: string) => { const p = kunParts(kun); return p.stem + p.oku; };
+
+/** One reading, tappable to hear it. */
+function Reading({ say, children }: { say: string; children: ReactNode }) {
+  return <button type="button" className="reading-say" onClick={() => void speak(say, "ja")} aria-label={`Hear ${say}`}>{children}</button>;
+}
+
+/** The big kanji, tappable to hear its readings. */
+export function KanjiHear({ x, className = "" }: { x: KanjiInfo; className?: string }) {
+  return (
+    <button type="button" className={`kanji-hear ${className}`} onClick={() => void speak(kanjiSay(x), "ja")} aria-label={`Hear the readings of ${x.k}`}>
+      <span className="char-big kanji-big lx-ja" lang="ja">{x.k}</span>
+      <IconSpeaker width={20} height={20} className="chev" />
+    </button>
+  );
+}
+
 export function KunReading({ kun }: { kun: string }) {
   const p = kunParts(kun);
   return <span className="kun">{p.post && "‑"}{p.stem}{p.oku && <span className="oku">{p.oku}</span>}{p.pre && "‑"}</span>;
@@ -36,8 +55,8 @@ export function KanjiFacts({ x, means = true }: { x: KanjiInfo; means?: boolean 
     <div className="kanji-facts">
       {means && <span className="flash-gloss">{x.means.slice(0, 4).join(", ")}</span>}
       <dl className="kanji-readings" lang="ja">
-        {x.on.length > 0 && <div><dt lang="en">On</dt><dd>{x.on.join("、")}</dd></div>}
-        {x.kun.length > 0 && <div><dt lang="en">Kun</dt><dd>{x.kun.slice(0, 4).map((k, i) => <span key={k}>{i > 0 && "、"}<KunReading kun={k} /></span>)}</dd></div>}
+        {x.on.length > 0 && <div><dt lang="en">On</dt><dd>{x.on.map((o, i) => <span key={o}>{i > 0 && "、"}<Reading say={o}>{o}</Reading></span>)}</dd></div>}
+        {x.kun.length > 0 && <div><dt lang="en">Kun</dt><dd>{x.kun.slice(0, 4).map((k, i) => <span key={k}>{i > 0 && "、"}<Reading say={kunSay(k)}><KunReading kun={k} /></Reading></span>)}</dd></div>}
       </dl>
       {ex.length > 0 && (
         <ul className="kanji-ex">
@@ -57,5 +76,5 @@ export function KanjiFacts({ x, means = true }: { x: KanjiInfo; means?: boolean 
   );
 }
 
-/** What to say for a kanji: its first example word (a kanji alone is often misread by the voice). */
-export const kanjiSay = (x: KanjiInfo) => x.ex[0]?.r ?? x.kun[0]?.replace(/[.-]/g, "") ?? x.on[0] ?? x.k;
+/** What to say for a kanji: its readings in kana, on then kun (a kanji alone is often misread by the voice). */
+export const kanjiSay = (x: KanjiInfo) => [...new Set([...x.on, ...x.kun.slice(0, 4).map(kunSay)])].join("、") || x.k;
