@@ -13,7 +13,7 @@ import { speak, stopSpeaking } from "../lib/speech";
 import { preview, Rating, type Grade } from "../lib/srs";
 import { sentenceText } from "../lib/tokens";
 import { sayWord } from "../lib/words";
-import { KanjiFacts, KanjiHear, kanjiSay } from "../components/KanjiFacts";
+import { KanjiFacts, KanjiHear } from "../components/KanjiFacts";
 import { loadKanji, useKanji } from "../lib/kanji";
 import { grade, startNewKanji, startNewWords, undoGrade } from "../state/actions";
 import { stepAnswers } from "../state/build";
@@ -117,7 +117,7 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
 
   const audio = () => {
     if (card.kind === "script" && ch) return void speak(ch.say, lang);
-    if (card.kind === "kanji") return void (kx && speak(kanjiSay(kx), lang));
+    if (card.kind === "kanji") return; // kanji: only from the speaker button (KanjiHear)
     if (card.kind === "cloze" && card.cloze) return void speak(sentenceText(card.cloze.sentence), lang);
     if (card.kind === "hear" && card.line) return void speak(sentenceText(card.line.sentence), lang, { rate });
     if (card.kind === "speak" && card.step) return void speak(lang === "ja" && card.step.step.reading ? card.step.step.reading : card.step.step.answer, lang);

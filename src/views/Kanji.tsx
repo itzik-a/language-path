@@ -2,13 +2,12 @@
    know (pasted in, from my words, or learned through kanji cards) get no furigana. */
 import { useMemo, useState } from "react";
 import { IconBack, IconCheck } from "../components/Icons";
-import { KanjiFacts, KanjiHear, kanjiSay } from "../components/KanjiFacts";
+import { KanjiFacts, KanjiHear } from "../components/KanjiFacts";
 import { Sheet, Stepper } from "../components/ui";
 import { interval } from "../lib/dates";
 import { hasKanji, kanjiIn } from "../lib/langs";
 import { kanjiCover, nextKanji, topFor, useKanji, type KanjiData, type KanjiInfo } from "../lib/kanji";
 import { href } from "../lib/route";
-import { speak } from "../lib/speech";
 import { showToast } from "../lib/toast";
 import { addKanjiCards, KANJI_KNOWN_DAYS, live, setKanjiKnown, setLangSettings } from "../state/actions";
 import { useAppState } from "../state/store";
@@ -25,7 +24,7 @@ export function KanjiPage() {
   const knownSet = useMemo(() => new Set([...known]), [known]);
   const cards = useMemo(() => new Map(live(s.cards).filter((c) => c.kind === "kanji" && c.kanji && !c.suspended).map((c) => [c.kanji!, c])), [s.cards]);
   const [sel, setSel] = useState<string | null>(null);
-  const pick = (k: string) => { setSel(k); const x = d?.byChar.get(k); if (x) void speak(kanjiSay(x), "ja"); };
+  const pick = (k: string) => setSel(k);
 
   return (
     <>

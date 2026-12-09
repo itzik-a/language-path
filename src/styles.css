@@ -982,8 +982,7 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
 .kanji-band-head .meter { grid-column: 1 / -1; }
 .kanji-detail { display: grid; gap: 12px; }
 .kanji-detail > .kanji-big { text-align: center; }
-.kanji-hear { display: inline-flex; align-items: center; justify-content: center; gap: 4px; justify-self: center; align-self: center; padding: 0 6px 0 30px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; }
-.kanji-hear .chev { color: var(--muted); }
+.kanji-hear { display: flex; align-items: center; justify-content: center; gap: 4px; padding-left: 48px; }
 .reading-say { padding: 0 2px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; line-height: inherit; }
-.reading-say:active, .kanji-hear:active { background: var(--surface-2); }
+.reading-say:active { background: var(--surface-2); }
 .credit { padding: 0 4px; }

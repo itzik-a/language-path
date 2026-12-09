@@ -33,13 +33,15 @@ function Reading({ say, children }: { say: string; children: ReactNode }) {
   return <button type="button" className="reading-say" onClick={() => void speak(say, "ja")} aria-label={`Hear ${say}`}>{children}</button>;
 }
 
-/** The big kanji, tappable to hear its readings. */
+/** The big kanji with a speaker button that says its readings (only when tapped). */
 export function KanjiHear({ x, className = "" }: { x: KanjiInfo; className?: string }) {
   return (
-    <button type="button" className={`kanji-hear ${className}`} onClick={() => void speak(kanjiSay(x), "ja")} aria-label={`Hear the readings of ${x.k}`}>
+    <div className={`kanji-hear ${className}`}>
       <span className="char-big kanji-big lx-ja" lang="ja">{x.k}</span>
-      <IconSpeaker width={20} height={20} className="chev" />
-    </button>
+      <button type="button" className="icon-btn" onClick={() => void speak(kanjiSay(x), "ja")} aria-label={`Hear the readings of ${x.k}`}>
+        <IconSpeaker width={22} height={22} />
+      </button>
+    </div>
   );
 }
 
