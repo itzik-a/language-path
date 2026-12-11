@@ -33,6 +33,8 @@ describe("forms data", () => {
       expect(ch.drills.length, ch.id).toBeGreaterThanOrEqual(12);
       const drills = chapterDrills(ch);
       expect(new Set(drills.map((d) => d.id)).size, ch.id).toBe(drills.length);
+      // base + hint is the drill's id: two drills with the same pair would get their ids from their order
+      expect(drills.filter((d) => d.id.includes("#")).map((d) => d.id), ch.id).toEqual([]);
       for (const d of drills) expect(d.base && d.hint && d.answer && d.tr, `${ch.id} ${d.id}`).toBeTruthy();
       for (const d of drills) expect(d.alts.every(Boolean), `${ch.id} ${d.id}`).toBe(true);
       if (lang === "ja" || lang === "ar") for (const d of drills) expect(d.answerReading, `${ch.id} ${d.id}`).toBeTruthy();
