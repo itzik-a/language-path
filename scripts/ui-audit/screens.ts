@@ -115,6 +115,12 @@ const base: Screen[] = [
     if (p.device.touch) await p.setViewport(p.device.height - 336);
     await sleep(700);
   } },
+  { id: "chat-handsfree", name: "A conversation, hands-free (paused)", hash: (c) => (c.ids.chatOpen ? `#talk/${enc(c.ids.chatOpen)}` : null), steps: async ({ p, fail }) => {
+    if (!(await p.tapText("Hands-free"))) return fail("No Hands-free button");
+    await sleep(600);
+    if (!(await p.tapText("Pause"))) return fail("No Pause while hands-free");
+    await sleep(500);
+  } },
   { id: "build", name: "Build-up: sessions", hash: (c) => (c.ids.build ? "#build" : null), bottom: true },
   { id: "build-session", name: "A build-up session", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), bottom: true },
   { id: "build-step", name: "A build-up session, an answer shown", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), steps: async (c) => {

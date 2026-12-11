@@ -1,6 +1,6 @@
 /* Talk: role-play conversations with Claude, with quiet corrections, voice in and out, and a review at the end. */
 import { useEffect, useRef, useState } from "react";
-import { IconBack, IconMic, IconNext, IconPlus, IconSpeaker, IconStop, IconTalk } from "../components/Icons";
+import { IconBack, IconMic, IconNext, IconPause, IconPlay, IconPlus, IconSpeaker, IconStop, IconTalk } from "../components/Icons";
 import { Line, useDisplay } from "../components/Lx";
 import { useLocalState } from "../components/ui";
 import { WordPop } from "../components/WordPop";
@@ -10,7 +10,8 @@ import { canListen, listen, type Listening } from "../lib/listen";
 import { hasClaude } from "../lib/prefs";
 import { toKana } from "../lib/romaji";
 import { go, href } from "../lib/route";
-import { speak, stopSpeaking } from "../lib/speech";
+import { keepAwake } from "../lib/jobs";
+import { speak, speakEnglish, stopSpeaking } from "../lib/speech";
 import { showToast } from "../lib/toast";
 import { sentenceText } from "../lib/tokens";
 import { addSuggested, addTurn, live, logTime, newChat, removeChat, setChatReview } from "../state/actions";
@@ -97,6 +98,13 @@ function Scenes({ lang }: { lang: Lang }) {
 
 const linesOf = (c: Chat) => c.turns.map((t) => ({ who: t.who, text: t.text }));
 
+/** Hands-free: where the loop is. "still" = paused after two silent turns. */
+type HF = "paused" | "speaking" | "listening" | "thinking" | "tap" | "still";
+const ACTIVE: HF[] = ["speaking", "listening", "thinking"];
+/** A line that only says stop or pause (in English or the language) pauses hands-free instead of being sent. */
+const STOP = /^(stop|stopp|pause|pausa|basta|para|pare|arrête|arrêtez|halt|stój|przestań|стоп|пауза|στοπ|σταμάτα|ストップ|止めて|توقف)[.!。]*$/i;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 function ChatView({ id, lang }: { id: string; lang: Lang }) {
   const s = useAppState();
   const d = useDisplay(lang);
@@ -109,13 +117,32 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
   const [pop, setPop] = useState<{ tok: Token; s: Sentence } | null>(null);
   const [shownTr, setShownTr] = useState<Set<number>>(new Set());
   const [reviewing, setReviewing] = useState(false);
+  const [handsFree, setHandsFree] = useLocalState("talk.handsFree", false);
+  const [readFix, setReadFix] = useLocalState("talk.readFix", true);
+  const [hf, setHf] = useState<HF>("paused");
+  const hfNow = useRef<HF>(hf);
+  hfNow.current = hf;
+  const run = useRef(0); // bumped to stop the hands-free loop
+  const rec = useRef<Listening | null>(null);
+  const tapMode = useRef(false); // the browser wouldn't open the mic by itself (iPhone): a tap each turn
+  const tapWait = useRef<((h: Listening | null) => void) | null>(null);
+  const opts = useRef({ readFix });
+  opts.current.readFix = readFix;
   const endRef = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   useTalkTime(lang);
   useEffect(() => () => { stopSpeaking(); hearing?.stop(); }, [hearing]);
+  useEffect(() => () => { run.current++; rec.current?.stop(); tapWait.current?.(null); }, []);
+  // a hidden page can't listen or speak: pause
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === "hidden" && (ACTIVE.includes(hfNow.current) || hfNow.current === "tap")) halt("paused"); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [chat?.turns.length, busy]);
 
-  const partner = async (c: Chat) => {
+  /** Claude's next line; spoken when `say`. False when it failed (the error is shown). */
+  const partner = async (c: Chat, say = voice): Promise<boolean> => {
     setBusy(true); setErr("");
     try {
       const st = getState();
@@ -123,14 +150,112 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
       const r = await claude.chatTurn(lang, { level: st.settings.lang[lang].level, known: claude.knownList(st, lang, 400), scenario: c.scenario, lines: linesOf(c), topics: topicsFor(lang) });
       const t: Turn = { who: "them", text: sentenceText(r.reply), tokens: r.reply.tokens, tr: r.reply.tr, at: Date.now() };
       addTurn(c.id, t, r.fix);
-      if (voice) void speak(t.text, lang);
-    } catch (e) { setErr((e as Error).message); }
+      if (say) void speak(t.text, lang);
+      return true;
+    } catch (e) { setErr((e as Error).message); return false; }
     finally { setBusy(false); }
+  };
+
+  // ── hands-free: the reply is spoken, the mic opens, my line is sent, and round again ──
+
+  /** Stop whatever the loop is doing (speaking, listening, waiting for a tap) and show `to`. */
+  function halt(to: HF) {
+    run.current++;
+    stopSpeaking();
+    rec.current?.stop(); rec.current = null;
+    tapWait.current?.(null); tapWait.current = null;
+    setHf(to);
+  }
+
+  /** My line, heard: "" when I said nothing, null when stopped or the mic failed. */
+  const hear = async (mine: number): Promise<string | null> => {
+    if (!tapMode.current) {
+      try {
+        const h = listen(lang, setText);
+        rec.current = h; setHf("listening");
+        return (await h.done).trim();
+      } catch {
+        if (mine !== run.current) return null;
+        tapMode.current = true; // opening the mic needs a tap here: from now on, one tap a turn
+      }
+    }
+    const h = await new Promise<Listening | null>((res) => { tapWait.current = res; setHf("tap"); });
+    if (!h || mine !== run.current) return null;
+    rec.current = h; setHf("listening");
+    try { return (await h.done).trim(); }
+    catch (e) { setErr((e as Error).message); return null; }
+  };
+
+  /** "Tap to talk": the mic opens inside the tap (the browser's rule), and the loop goes on with it. */
+  const tapTalk = () => {
+    try {
+      const h = listen(lang, setText);
+      const w = tapWait.current; tapWait.current = null;
+      if (w) w(h); else h.stop();
+    } catch (e) { setErr((e as Error).message); }
+  };
+
+  const handsFreeLoop = async () => {
+    halt("speaking");
+    setErr("");
+    const mine = run.current;
+    const release = await keepAwake();
+    let end: HF = "paused", silent = 0, speakIt = true;
+    try {
+      while (mine === run.current) {
+        const c = getState().chats.find((x) => x.id === id && !x.deletedAt);
+        if (!c || c.review) break;
+        const last = c.turns[c.turns.length - 1];
+        if (!last || last.who === "me") {
+          setHf("thinking");
+          if (!(await partner(c, false))) break;
+          speakIt = true;
+          continue;
+        }
+        if (speakIt) {
+          setHf("speaking");
+          const myLast = c.turns[c.turns.length - 2];
+          if (opts.current.readFix && myLast?.who === "me" && myLast.fix) {
+            await speakEnglish("Better:");
+            if (mine !== run.current) break;
+            await speak(myLast.fix.better, lang);
+            if (mine !== run.current) break;
+            await wait(300);
+          }
+          await speak(last.text, lang);
+          if (mine !== run.current) break;
+          await wait(250); // the voice's tail shouldn't reach the mic
+          if (mine !== run.current) break;
+        }
+        const said = await hear(mine);
+        rec.current = null;
+        if (said === null || mine !== run.current) break;
+        if (!said) {
+          if (++silent >= 2) { end = "still"; break; }
+          speakIt = false; // listen again, without repeating the line
+          continue;
+        }
+        silent = 0;
+        setText("");
+        if (STOP.test(said)) break;
+        addTurn(c.id, { who: "me", text: said, at: Date.now() });
+      }
+    } finally {
+      release();
+      if (mine === run.current) { run.current++; setHf(end); }
+    }
+  };
+
+  const toggleHandsFree = () => {
+    if (handsFree) { halt("paused"); setHandsFree(false); return; }
+    hearing?.stop();
+    setHandsFree(true);
+    void handsFreeLoop();
   };
 
   // Claude opens the conversation.
   useEffect(() => {
-    if (chat && !chat.turns.length && !opened.current && hasClaude()) { opened.current = true; void partner(chat); }
+    if (chat && !chat.turns.length && !opened.current && hasClaude()) { opened.current = true; void partner(chat, voice && !handsFree); } // hands-free speaks it on Start
   }, [chat?.id]);
 
   if (!chat) return (<><a className="back" href={href("talk")}><IconBack /> Talk</a><div className="card"><p className="muted">This conversation was removed.</p></div></>);
@@ -174,13 +299,16 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
   };
 
   const mine = chat.turns.filter((t) => t.who === "me").length;
+  const hfOn = handsFree && !chat.review && canListen();
+  const hfActive = ACTIVE.includes(hf);
 
   return (
-    <div className="chat">
+    <div className={`chat${hfOn ? " hf" : ""}`}>
       <div className="row-between">
         <a className="back" href={href("talk")}><IconBack /> Talk</a>
         <div className="btn-row">
-          <button type="button" className={`icon-btn${voice ? " on" : " subtle"}`} aria-pressed={voice} aria-label="Read replies aloud" title="Read replies aloud" onClick={() => setVoice(!voice)}><IconSpeaker /></button>
+          {!handsFree && <button type="button" className={`icon-btn${voice ? " on" : " subtle"}`} aria-pressed={voice} aria-label="Read replies aloud" title="Read replies aloud" onClick={() => setVoice(!voice)}><IconSpeaker /></button>}
+          {canListen() && !chat.review && <button type="button" className={`btn sm${handsFree ? " hf-on" : ""}`} aria-pressed={handsFree} disabled={busy && !handsFree} onClick={toggleHandsFree}><IconMic /> Hands-free</button>}
           {mine >= 2 && !chat.review && <button type="button" className="btn sm" disabled={reviewing || busy} onClick={() => void finish()}>{reviewing ? "Reviewing…" : "Finish"}</button>}
         </div>
       </div>
@@ -240,7 +368,27 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
 
       {err && <p className="form-error" role="alert">{err} <button type="button" className="text-btn" onClick={() => void partner(getState().chats.find((c) => c.id === chat.id)!)}>Try again</button></p>}
 
-      {!chat.review && (
+      {hfOn && (
+        <div className="composer hf-bar" role="group" aria-label="Hands-free">
+          <p className="hf-state" aria-live="polite">
+            {hf === "listening" ? <><span className="rec-dot" /> Listening… {text && <span lang={LANG[lang].bcp} dir="auto">{text}</span>}</>
+              : hf === "speaking" ? "Speaking…"
+              : hf === "thinking" ? "Thinking…"
+              : hf === "tap" ? "Your turn: tap to talk"
+              : hf === "still" ? "Still there? Go on when you're ready."
+              : mine ? "Paused" : "Hands-free: listen, answer out loud, and it goes on by itself."}
+          </p>
+          <div className="hf-actions">
+            {hf === "tap" ? <button type="button" className="btn primary" onClick={tapTalk}><IconMic /> Tap to talk</button>
+              : hf === "listening" ? <button type="button" className="btn primary" onClick={() => rec.current?.stop()}>Done</button>
+              : !hfActive && <button type="button" className="btn primary" onClick={() => void handsFreeLoop()}><IconPlay /> {mine ? "Go on" : "Start"}</button>}
+            {(hfActive || hf === "tap") && <button type="button" className="btn" onClick={() => halt("paused")}><IconPause /> Pause</button>}
+            <button type="button" className="text-btn small" aria-pressed={readFix} onClick={() => setReadFix(!readFix)}>Corrections aloud: {readFix ? "on" : "off"}</button>
+          </div>
+        </div>
+      )}
+
+      {!chat.review && !hfOn && (
         <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
           {canListen() && (
             <button type="button" className={`icon-btn mic${hearing ? " live" : ""}`} aria-label={hearing ? "Stop listening" : "Speak"} onClick={() => void mic()} disabled={busy}>

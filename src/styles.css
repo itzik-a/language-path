@@ -822,6 +822,12 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
 }
 @media (min-width: 768px) { .composer { left: var(--sidebar-w); bottom: 0; padding: 12px 32px calc(12px + env(safe-area-inset-bottom)); } }
 .composer .btn { flex: none; }
+.chat.hf { padding-bottom: 150px; }
+.btn.hf-on { background: var(--accent-soft); color: var(--accent); }
+.hf-bar { flex-wrap: wrap; gap: 6px 10px; }
+.hf-state { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; font-weight: 550; }
+.hf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; flex: 1 1 100%; }
+.hf-actions .text-btn { margin-inline-start: auto; }
 .mic.live { background: var(--danger); color: #fff; animation: pulse 1.2s ease-in-out infinite; }
 .review-card { gap: 10px; }
 .points { display: grid; gap: 10px; }

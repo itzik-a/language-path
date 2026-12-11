@@ -33,6 +33,7 @@ const audit: Audit = {
     replaceState(fixtureState());
     for (const src of fixtureSources()) await putSource(src);
     setPrefs({ claudeKey: "sk-ant-audit-never-used", device: DEVICE });
+    localStorage.removeItem("talk.handsFree"); // a screen that turned it on leaves it off for the next
     await flush();
   },
   lang: (l) => setPrefs({ lang: l }),
