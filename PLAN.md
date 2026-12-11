@@ -205,6 +205,8 @@ Milestones:
 - **H2** Hands-free Talk: the switch, the loop, end of speech, pause and silent turns, corrections read out, wake lock. First checked on the iPhone; the tap-to-talk fallback if iOS refuses.
 - **H3** The mic-heard flags: `spoken` lines (optional field), the recogniser's other guesses, `heard` in the chat-turn schema (tested), flags under my bubble with hear / say again, the review's list and "say" cards.
 
+Status 2026-12-11: H1–H3 built. Still to check on the iPhone: whether the mic opens by itself after the voice (else it falls back to "Tap to talk"), and how often Safari's recogniser gives other guesses. The plan's "Usage shows cache reads" became Settings → Claude's "N% of prompts from the cache".
+
 ## 8. Decisions (2026-11-23)
 
 - 2026-11-24: Greek (modern, from zero) and European Portuguese (beginner-intermediate, knows Spanish) added.

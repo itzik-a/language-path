@@ -123,6 +123,11 @@ export interface Turn {
   tr?: string;
   /** a correction of my line; `topic`: the grammar topic it's about (src/data/grammar.ts), if any */
   fix?: { better: string; why: string; topic?: string };
+  /** my line was said, not typed (the text is the speech recogniser's); `heardAs`: its other guesses */
+  spoken?: true;
+  heardAs?: string[];
+  /** words in my spoken line that the mic seems to have misheard: what it wrote, what I likely said (and its lemma) */
+  heard?: { heard: string; meant: string; lemma: string }[];
   at: number;
 }
 

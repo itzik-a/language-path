@@ -268,9 +268,17 @@ const TurnZ = z.object({
     topic: z.string().describe("the id of the grammar topic the mistake is about, from the list given; \"\" if none fits or no fix"),
   }),
   reply: SentenceZ.describe("your next line in the conversation, as one sentence entry (it may contain two short sentences)"),
+  heard: z.array(z.object({
+    heard: z.string().describe("the word as the speech recogniser wrote it, exactly as it appears in the learner's last line"),
+    meant: z.string().describe("the word the learner most likely said, in the form the sentence needs"),
+    lemma: z.string().describe("the dictionary form of meant, written as the token rules ask for l"),
+  })).describe("only when the learner's last line was said aloud: words in it that look misheard by the speech recogniser (likely a pronunciation slip), at most 3, clear cases only; [] otherwise"),
 });
 
-export interface ChatLine { who: "me" | "them"; text: string }
+export interface ChatLine { who: "me" | "them"; text: string; spoken?: boolean; alts?: string[] }
+
+/** Folded for comparing a flagged word with the line: lower case, no accents or vowel marks. */
+const loose = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f\u064B-\u065F\u0670]/g, "").toLowerCase().trim();
 
 /** The grammar topics as "id: title" lines, for Claude to tag a correction with ("" when the language has none). */
 function topicLines(topics: Topic[] | undefined): string {
@@ -278,7 +286,13 @@ function topicLines(topics: Topic[] | undefined): string {
 }
 
 export async function chatTurn(lang: Lang, o: { level: string; known: string; scenario: string; lines: ChatLine[]; topics?: Topic[] }) {
-  const transcript = o.lines.map((l) => `${l.who === "me" ? "Learner" : "You"}: ${l.text}`).join("\n");
+  const lastLine = o.lines[o.lines.length - 1];
+  const spoken = lastLine?.who === "me" && !!lastLine.spoken ? lastLine : undefined;
+  const transcript = o.lines.map((l) => {
+    if (l !== spoken) return `${l.who === "me" ? "Learner" : "You"}: ${l.text}`;
+    const alts = l.alts?.length ? `; the recogniser's other guesses: ${l.alts.map((a) => `"${a}"`).join(", ")}` : "";
+    return `Learner (said aloud, as the speech recogniser wrote it${alts}): ${l.text}`;
+  }).join("\n");
   const r = await ask(TurnZ, {
     cache: true, // the same rules, scene and word list every turn of a chat: later turns read it from the cache
     system: [
@@ -289,11 +303,18 @@ export async function chatTurn(lang: Lang, o: { level: string; known: string; sc
       "Speak at their level: one or two short sentences, mostly words they know, and end with a question or a prompt so they have something to answer. Never switch to English in your reply.",
       "If the learner writes in English or Hebrew, they're stuck: reply in the target language with the phrase they need, simply.",
       "Correct the learner's last message only for real mistakes or clearly unnatural phrasing; ignore missing accents or vowel marks.",
+      "When the last message was said aloud, it is the speech recogniser's text. In `heard`, list the words the recogniser seems to have misheard: not a word of the language, a word that sounds close to one that fits the sentence far better, or a word its other guesses disagree on, with what the learner most likely said. These are pronunciation hints, so only clear cases, at most 3, usually none. Judge `fix` as if the learner said what they meant: a misheard word is not a grammar mistake. Answer what they meant. When the message was typed, `heard` is [].",
       topicLines(o.topics),
     ].join("\n"),
     user: transcript ? `Conversation so far:\n${transcript}\n\nYour turn.` : "Start the conversation with your first line.",
   });
+  const line = spoken ? loose(spoken.text) : "";
+  const heard = spoken
+    ? r.heard.map((h) => ({ heard: h.heard.trim(), meant: h.meant.trim(), lemma: h.lemma.trim() }))
+      .filter((h) => h.heard && h.meant && loose(h.heard) !== loose(h.meant) && line.includes(loose(h.heard))).slice(0, 3)
+    : [];
   return {
+    heard,
     reply: cleanSentence(lang, r.reply),
     fix: r.fix.needed && r.fix.better.trim() ? { better: r.fix.better.trim(), why: r.fix.why.trim(), ...(validTopic(o.topics, r.fix.topic) ? { topic: r.fix.topic } : {}) } : undefined,
   };

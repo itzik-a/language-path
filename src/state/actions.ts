@@ -498,16 +498,31 @@ export function newChat(lang: Lang, scenario: string): string {
   return id;
 }
 
-export function addTurn(chatId: string, turn: Turn, fixForLast?: Turn["fix"]) {
+/** Add a turn; `forLast`: Claude's correction of my last line and the words the mic seems to have misheard in it. */
+export function addTurn(chatId: string, turn: Turn, forLast: { fix?: Turn["fix"]; heard?: Turn["heard"] } = {}) {
   update((s) => {
     const c = s.chats.find((x) => x.id === chatId);
     if (!c) return;
-    if (fixForLast) for (let i = c.turns.length - 1; i >= 0; i--) if (c.turns[i].who === "me") { c.turns[i].fix = fixForLast; break; }
+    const me = [...c.turns].reverse().find((t) => t.who === "me");
+    if (me && forLast.fix) me.fix = forLast.fix;
+    if (me && forLast.heard?.length) me.heard = forLast.heard;
     c.turns.push(turn);
     c.updatedAt = Date.now();
     if (turn.who === "me") bumpDay(s, c.lang, { turns: 1 });
   });
 }
+
+/** A word the mic didn't catch: a "say" card for it, when it is a word I'm learning. Returns the word's id, or "". */
+export function practiseSaying(lang: Lang, lemma: string): string {
+  const id = wordKey(lang, lemma);
+  const w0 = getState().words.find((w) => w.id === id && !w.deletedAt);
+  if (!w0 || w0.status !== "learning") return "";
+  update((s) => { const w = s.words.find((x) => x.id === id)!; addCard(s, w, "say", Date.now()); });
+  return id;
+}
+
+/** Whether a word (by lemma) is one I'm learning, so it can have a "say" card. */
+export const isLearning = (s: AppState, lang: Lang, lemma: string) => s.words.some((w) => w.id === wordKey(lang, lemma) && !w.deletedAt && w.status === "learning");
 
 export function setChatReview(chatId: string, review: NonNullable<Chat["review"]>) {
   update((s) => { const c = s.chats.find((x) => x.id === chatId); if (c) { c.review = review; c.updatedAt = Date.now(); } });

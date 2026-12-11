@@ -62,11 +62,14 @@ function lesson(lang: Lang, story: Text, now: number): Lesson | null {
 function chat(lang: Lang, story: Text, now: number): Chat {
   const [a, b, c, d] = story.sentences;
   const them = (s: Sentence, at: number) => ({ who: "them" as const, text: sentenceText(s), tokens: s.tokens, tr: s.tr, at });
+  // a word the mic "misheard" in my first line: another word of the story stands in for what the recogniser wrote
+  const meant = b.tokens.find((t) => t.l), other = c.tokens.find((t) => t.l && t.t !== meant?.t);
+  const heard = meant && other ? { spoken: true as const, heard: [{ heard: other.t, meant: meant.t, lemma: meant.l! }] } : {};
   return {
     id: `ch_audit_${lang}`, updatedAt: now - 3600_000, lang, scenario: "Ordering at a café", createdOn: ymd(now),
     turns: [
       them(a, now - 3600_000),
-      { who: "me", text: sentenceText(b), at: now - 3500_000, fix: { better: sentenceText(b), why: "A small correction with a reason, long enough to wrap onto a second line on a phone.", topic: topicsFor(lang)[0]?.id } },
+      { who: "me", text: sentenceText(b), at: now - 3500_000, fix: { better: sentenceText(b), why: "A small correction with a reason, long enough to wrap onto a second line on a phone.", topic: topicsFor(lang)[0]?.id }, ...heard },
       them(c, now - 3400_000),
       { who: "me", text: sentenceText(d ?? b), at: now - 3300_000 },
     ],

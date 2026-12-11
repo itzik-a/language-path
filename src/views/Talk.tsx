@@ -5,7 +5,7 @@ import { Line, useDisplay } from "../components/Lx";
 import { useLocalState } from "../components/ui";
 import { WordPop } from "../components/WordPop";
 import { ago } from "../lib/dates";
-import { LANG } from "../lib/langs";
+import { LANG, wordKey } from "../lib/langs";
 import { canListen, listen, type Listening } from "../lib/listen";
 import { hasClaude } from "../lib/prefs";
 import { toKana } from "../lib/romaji";
@@ -14,7 +14,8 @@ import { keepAwake } from "../lib/jobs";
 import { speak, speakEnglish, stopSpeaking } from "../lib/speech";
 import { showToast } from "../lib/toast";
 import { sentenceText } from "../lib/tokens";
-import { addSuggested, addTurn, live, logTime, newChat, removeChat, setChatReview } from "../state/actions";
+import { addSuggested, addTurn, isLearning, live, logTime, newChat, practiseSaying, removeChat, setChatReview } from "../state/actions";
+import { spokenMatch, type Spoken } from "../lib/check";
 import { topicById, topicsFor } from "../data/grammar";
 import { getState, useAppState } from "../state/store";
 import { BuildLink } from "../components/BuildLink";
@@ -96,7 +97,9 @@ function Scenes({ lang }: { lang: Lang }) {
   );
 }
 
-const linesOf = (c: Chat) => c.turns.map((t) => ({ who: t.who, text: t.text }));
+const linesOf = (c: Chat) => c.turns.map((t) => ({ who: t.who, text: t.text, ...(t.spoken ? { spoken: true, alts: t.heardAs } : {}) }));
+/** My line as said: the recogniser's text, marked spoken, with its other guesses. */
+const saidTurn = (text: string, alts: string[]): Turn => ({ who: "me", text, spoken: true, ...(alts.length ? { heardAs: alts } : {}), at: Date.now() });
 
 /** Hands-free: where the loop is. "still" = paused after two silent turns. */
 type HF = "paused" | "speaking" | "listening" | "thinking" | "tap" | "still";
@@ -149,7 +152,7 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
       const claude = await import("../lib/claude");
       const r = await claude.chatTurn(lang, { level: st.settings.lang[lang].level, known: claude.knownList(st, lang, 400), scenario: c.scenario, lines: linesOf(c), topics: topicsFor(lang) });
       const t: Turn = { who: "them", text: sentenceText(r.reply), tokens: r.reply.tokens, tr: r.reply.tr, at: Date.now() };
-      addTurn(c.id, t, r.fix);
+      addTurn(c.id, t, { fix: r.fix, heard: r.heard });
       if (say) void speak(t.text, lang);
       return true;
     } catch (e) { setErr((e as Error).message); return false; }
@@ -167,13 +170,14 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
     setHf(to);
   }
 
-  /** My line, heard: "" when I said nothing, null when stopped or the mic failed. */
-  const hear = async (mine: number): Promise<string | null> => {
+  /** My line, heard (said "" when I said nothing), with the recogniser's other guesses; null when stopped or the mic failed. */
+  const hear = async (mine: number): Promise<{ said: string; alts: string[] } | null> => {
     if (!tapMode.current) {
       try {
         const h = listen(lang, setText);
         rec.current = h; setHf("listening");
-        return (await h.done).trim();
+        const said = (await h.done).trim();
+        return { said, alts: h.alts() };
       } catch {
         if (mine !== run.current) return null;
         tapMode.current = true; // opening the mic needs a tap here: from now on, one tap a turn
@@ -182,7 +186,7 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
     const h = await new Promise<Listening | null>((res) => { tapWait.current = res; setHf("tap"); });
     if (!h || mine !== run.current) return null;
     rec.current = h; setHf("listening");
-    try { return (await h.done).trim(); }
+    try { const said = (await h.done).trim(); return { said, alts: h.alts() }; }
     catch (e) { setErr((e as Error).message); return null; }
   };
 
@@ -227,9 +231,10 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
           await wait(250); // the voice's tail shouldn't reach the mic
           if (mine !== run.current) break;
         }
-        const said = await hear(mine);
+        const got = await hear(mine);
         rec.current = null;
-        if (said === null || mine !== run.current) break;
+        if (got === null || mine !== run.current) break;
+        const said = got.said;
         if (!said) {
           if (++silent >= 2) { end = "still"; break; }
           speakIt = false; // listen again, without repeating the line
@@ -238,7 +243,7 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
         silent = 0;
         setText("");
         if (STOP.test(said)) break;
-        addTurn(c.id, { who: "me", text: said, at: Date.now() });
+        addTurn(c.id, saidTurn(said, got.alts));
       }
     } finally {
       release();
@@ -260,12 +265,13 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
 
   if (!chat) return (<><a className="back" href={href("talk")}><IconBack /> Talk</a><div className="card"><p className="muted">This conversation was removed.</p></div></>);
 
-  const send = async (raw = text) => {
+  /** Send my line; `alts` when it was said into the mic (then it's marked spoken). */
+  const send = async (raw = text, alts?: string[]) => {
     const msg = (lang === "ja" && /^[a-z' -]+$/i.test(raw.trim()) && /[aiueo]/i.test(raw) ? toKana(raw.trim(), { final: true }) : raw).trim();
     if (!msg || busy) return;
     stopSpeaking();
     setText("");
-    addTurn(chat.id, { who: "me", text: msg, at: Date.now() });
+    addTurn(chat.id, alts && msg === raw.trim() ? saidTurn(msg, alts) : { who: "me", text: msg, at: Date.now() });
     await partner(getState().chats.find((c) => c.id === chat.id)!);
   };
 
@@ -278,7 +284,7 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
       setHearing(h);
       const said = await h.done;
       setHearing(null);
-      if (said.trim()) await send(said);
+      if (said.trim()) await send(said, h.alts());
     } catch (e) { setHearing(null); setErr((e as Error).message); }
   };
 
@@ -329,6 +335,7 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
         ) : (
           <div key={i} className="turn me">
             <div className="bubble" dir="auto" lang={LANG[lang].bcp}>{t.text}</div>
+            {t.heard?.map((h, k) => <HeardFlag key={k} lang={lang} h={h} />)}
             {t.fix && (
               <div className="fix">
                 <button type="button" className="fix-better" lang={LANG[lang].bcp} dir="auto" onClick={() => void speak(t.fix!.better, lang)}>{t.fix.better}</button>
@@ -359,6 +366,7 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
             </ul>
           )}
           <p className="muted small">The corrected phrases are at the front of your word queue, so they come up as cards.</p>
+          <MissedWords lang={lang} chat={chat} />
           <div className="btn-row">
             <a className="btn primary sm" href={href("talk")}>Another conversation</a>
             <button type="button" className="btn ghost sm danger" onClick={() => { removeChat(chat.id); go("talk"); }}>Remove</button>
@@ -401,6 +409,70 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
         </form>
       )}
       {pop && <WordPop lang={lang} tok={pop.tok} sentence={pop.s} source="chat" onClose={() => setPop(null)} />}
+    </div>
+  );
+}
+
+/** A word the mic seems to have misheard in my spoken line: tap to hear what I meant, then say it again to check. */
+function HeardFlag({ lang, h }: { lang: Lang; h: NonNullable<Turn["heard"]>[number] }) {
+  const [rec, setRec] = useState<Listening | null>(null);
+  const [said, setSaid] = useState("");
+  const [verdict, setVerdict] = useState<Spoken | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => () => rec?.stop(), [rec]);
+  const again = async () => {
+    if (rec) { rec.stop(); return; }
+    stopSpeaking(); setErr(""); setSaid(""); setVerdict(null);
+    try {
+      const r = listen(lang, setSaid);
+      setRec(r);
+      const text = (await r.done).trim();
+      setRec(null);
+      setVerdict(text ? spokenMatch(lang, text, [h.meant]) : null);
+    } catch (e) { setRec(null); setErr((e as Error).message); }
+  };
+  return (
+    <div className="heard">
+      <span className="small">
+        <span className="muted">The mic heard </span><s lang={LANG[lang].bcp} dir="auto">{h.heard}</s><span className="muted">: </span>
+        <button type="button" className="heard-word" lang={LANG[lang].bcp} dir="auto" onClick={() => void speak(h.meant, lang)}>{h.meant}</button>
+        <span className="muted">?</span>
+      </span>
+      {canListen() && (
+        <button type="button" className={`text-btn small${rec ? " live" : ""}`} onClick={() => void again()}>{rec ? "Done" : "Say it again"}</button>
+      )}
+      {(said || verdict) && !rec && (
+        <span className={`small verdict ${verdict === "right" ? "right" : verdict === "close" ? "almost" : "wrong"}`}>
+          {verdict === "right" ? "That's it" : verdict === "close" ? "Close" : "Heard"}: <span lang={LANG[lang].bcp} dir="auto">{said || "nothing"}</span>
+        </span>
+      )}
+      {err && <span className="form-error small" role="alert">{err}</span>}
+    </div>
+  );
+}
+
+/** The review's list of words the mic didn't catch in the chat; a word I'm learning can get a "say" card. */
+function MissedWords({ lang, chat }: { lang: Lang; chat: Chat }) {
+  const s = useAppState();
+  const words = [...new Map(chat.turns.flatMap((t) => t.heard ?? []).map((h) => [h.meant.toLowerCase(), h])).values()];
+  if (!words.length) return null;
+  const hasSay = (lemma: string) => s.cards.some((c) => c.kind === "say" && !c.deletedAt && !c.suspended && c.wordId === wordKey(lang, lemma));
+  return (
+    <div className="missed">
+      <h3 className="eyebrow">Words the mic didn't catch</h3>
+      <ul className="points">
+        {words.map((h) => (
+          <li key={h.meant} className="row-between">
+            <span>
+              <button type="button" className="heard-word" lang={LANG[lang].bcp} dir="auto" onClick={() => void speak(h.meant, lang)}>{h.meant}</button>
+              <span className="muted small"> heard as <s lang={LANG[lang].bcp} dir="auto">{h.heard}</s></span>
+            </span>
+            {isLearning(s, lang, h.lemma) && (hasSay(h.lemma)
+              ? <span className="muted small">Say card on</span>
+              : <button type="button" className="text-btn small" onClick={() => { if (practiseSaying(lang, h.lemma)) showToast("It comes up as a say card"); }}>Practise saying it</button>)}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

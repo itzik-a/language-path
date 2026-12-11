@@ -134,6 +134,7 @@ describe("conversation", () => {
     const sent = fake({
       fix: { needed: true, better: "Poproszę kawę.", why: "kawa → kawę: the object takes the accusative.", topic: "pl-acc" },
       reply: { tokens: [tok("Proszę", "proszę", "here you are"), tok(" "), tok("bardzo", "bardzo", "very"), tok("!")], tr: "Here you are!" },
+      heard: [],
     });
     const r = await chatTurn("pl", { level: "beginner", known: "kawa", scenario: "café", lines: [{ who: "them", text: "Dzień dobry!" }, { who: "me", text: "Poproszę kawa." }] });
     expect(r.fix).toEqual({ better: "Poproszę kawę.", why: "kawa → kawę: the object takes the accusative." }); // no topic list given: no topic
@@ -146,7 +147,7 @@ describe("conversation", () => {
   });
   it("leaves out a correction that isn't needed", async () => {
     setPrefs({ claudeKey: "sk-ant-test" });
-    fake({ fix: { needed: false, better: "", why: "", topic: "" }, reply: { tokens: [tok("Tak", "tak", "yes"), tok(".")], tr: "Yes." } });
+    fake({ fix: { needed: false, better: "", why: "", topic: "" }, reply: { tokens: [tok("Tak", "tak", "yes"), tok(".")], tr: "Yes." }, heard: [] });
     const r = await chatTurn("pl", { level: "", known: "", scenario: "x", lines: [] });
     expect(r.fix).toBeUndefined();
   });
@@ -253,5 +254,35 @@ describe("all forms of a word", () => {
     const r = await wordForms("pl", { lemma: "kot", gloss: "cat", pos: "noun" }, "", chapters);
     expect(JSON.stringify(sent[0].body.messages)).toContain("Give every form of: kot (cat, noun).");
     expect(r).toMatchObject({ lemma: "kot", chapter: "", rule: "" });
+  });
+});
+
+describe("the mic heard", () => {
+  const reply = { tokens: [tok("Tak", "tak", "yes"), tok(".")], tr: "Yes." };
+  const noFix = { needed: false, better: "", why: "", topic: "" };
+
+  it("tells Claude a line was said, with the recogniser's other guesses, and keeps flags for words in it", async () => {
+    setPrefs({ claudeKey: "sk-ant-test" });
+    const sent = fake({ fix: noFix, reply, heard: [
+      { heard: "mosze", meant: "może", lemma: "móc" },
+      { heard: "kot", meant: "kot", lemma: "kot" }, // the same word: not a flag
+      { heard: "pies", meant: "pięć", lemma: "pięć" }, // not in my line
+    ] });
+    const r = await chatTurn("pl", { level: "", known: "", scenario: "x", lines: [
+      { who: "them", text: "Co robisz?" },
+      { who: "me", text: "Mosze kot śpi", spoken: true, alts: ["Może kot śpi"] },
+    ] });
+    const user = JSON.stringify(sent[0].body.messages);
+    expect(user).toContain("Learner (said aloud");
+    expect(user).toContain("Może kot śpi");
+    expect(r.heard).toEqual([{ heard: "mosze", meant: "może", lemma: "móc" }]);
+  });
+
+  it("drops flags on a typed line", async () => {
+    setPrefs({ claudeKey: "sk-ant-test" });
+    const sent = fake({ fix: noFix, reply, heard: [{ heard: "mosze", meant: "może", lemma: "móc" }] });
+    const r = await chatTurn("pl", { level: "", known: "", scenario: "x", lines: [{ who: "me", text: "Mosze kot śpi" }] });
+    expect(JSON.stringify(sent[0].body.messages)).not.toContain("said aloud");
+    expect(r.heard).toEqual([]);
   });
 });
