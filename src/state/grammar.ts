@@ -1,6 +1,7 @@
 /* Grammar: lessons (written by Claude, kept and synced), my progress on their drills, a word's forms, and what
    the rest of the app knows about a topic (my mistakes in Talk). Drills are practised only when I start a grammar
    practice: they never join the daily reviews (src/lib/queue.ts doesn't see them). */
+import { drillsOfChapter, isChapterId } from "../data/forms";
 import { lessonId, topicsFor, type Topic } from "../data/grammar";
 import { today } from "../lib/dates";
 import { newSrs, review, type Grade } from "../lib/srs";
@@ -11,6 +12,9 @@ import { getState, update } from "./store";
 export type LessonBody = Pick<Lesson, "intro" | "tables" | "examples" | "compare" | "mistakes" | "drills">;
 
 export const lessonOf = (s: AppState, topic: string): Lesson | undefined => s.lessons.find((l) => l.id === lessonId(topic) && !l.deletedAt);
+
+/** The drills of a topic's lesson or of a Forms chapter (src/data/forms.ts; undefined until its language is loaded). */
+export const drillsOf = (s: AppState, id: string): Drill[] | undefined => (isChapterId(id) ? drillsOfChapter(id) : lessonOf(s, id)?.drills);
 
 /** Save a (re)written lesson. A rewrite brings new drills; the old drills' progress stays behind, unused. */
 export function saveLesson(lang: Lang, topic: string, body: LessonBody, model: string) {
@@ -88,25 +92,25 @@ export interface TopicProgress {
 }
 
 export function topicProgress(s: AppState, topic: string, now = Date.now()): TopicProgress {
-  const l = lessonOf(s, topic);
-  if (!l) return { status: "new", drills: 0, practised: 0, solid: 0, due: 0 };
+  const drills = drillsOf(s, topic);
+  if (!drills) return { status: "new", drills: 0, practised: 0, solid: 0, due: 0 };
   const cards = new Map(live(s.gcards).filter((c) => c.topic === topic).map((c) => [c.drill, c]));
   let practised = 0, solid = 0, due = 0;
-  for (const d of l.drills) {
+  for (const d of drills) {
     const c = cards.get(d.id);
     if (!c || !c.log.length) continue;
     practised++;
     if (c.srs.stability >= SOLID_DAYS) solid++;
     if (c.srs.due <= now) due++;
   }
-  const status: TopicStatus = !practised ? "ready" : l.drills.length && solid >= Math.ceil(l.drills.length * 0.8) ? "solid" : "learning";
-  return { status, drills: l.drills.length, practised, solid, due };
+  const status: TopicStatus = !practised ? "ready" : drills.length && solid >= Math.ceil(drills.length * 0.8) ? "solid" : "learning";
+  return { status, drills: drills.length, practised, solid, due };
 }
 
-/** A practice round for one topic: drills due again first, then ones never done, then the least stable. */
+/** A practice round for one topic or Forms chapter: drills due again first, then ones never done, then the least stable. */
 export function practiceRound(s: AppState, topic: string, size = 10, now = Date.now()): Drill[] {
-  const l = lessonOf(s, topic);
-  if (!l) return [];
+  const drills = drillsOf(s, topic);
+  if (!drills) return [];
   const cards = new Map(live(s.gcards).filter((c) => c.topic === topic).map((c) => [c.drill, c]));
   const rank = (d: Drill) => {
     const c = cards.get(d.id);
@@ -114,22 +118,28 @@ export function practiceRound(s: AppState, topic: string, size = 10, now = Date.
     if (c.srs.due <= now) return c.srs.due - now; // due: most overdue first (negative)
     return 2e6 + c.srs.stability; // not due: least stable first
   };
-  return [...l.drills].sort((a, b) => rank(a) - rank(b)).slice(0, size);
+  return [...drills].sort((a, b) => rank(a) - rank(b)).slice(0, size);
 }
 
-/** A mixed round: drills due again across every topic I've practised. */
+/** A mixed round: drills due again across every topic and Forms chapter I've practised (chapters only once their
+    language is loaded). */
 export function mixedRound(s: AppState, lang: Lang, size = 12, now = Date.now()): { topic: string; drill: Drill }[] {
   const out: { topic: string; drill: Drill; due: number }[] = [];
   for (const c of live(s.gcards)) {
     if (c.lang !== lang || !c.log.length || c.srs.due > now) continue;
-    const d = lessonOf(s, c.topic)?.drills.find((x) => x.id === c.drill);
+    const d = drillsOf(s, c.topic)?.find((x) => x.id === c.drill);
     if (d) out.push({ topic: c.topic, drill: d, due: c.srs.due });
   }
   return out.sort((a, b) => a.due - b.due).slice(0, size).map(({ topic, drill }) => ({ topic, drill }));
 }
 
 export function dueDrills(s: AppState, lang: Lang, now = Date.now()): number {
-  return live(s.gcards).filter((c) => c.lang === lang && c.log.length && c.srs.due <= now && lessonOf(s, c.topic)?.drills.some((d) => d.id === c.drill)).length;
+  return live(s.gcards).filter((c) => {
+    if (c.lang !== lang || !c.log.length || c.srs.due > now) return false;
+    const drills = drillsOf(s, c.topic);
+    // a chapter's drills are shipped with the app: count its cards before the language's file has loaded
+    return drills ? drills.some((d) => d.id === c.drill) : isChapterId(c.topic);
+  }).length;
 }
 
 // ── mistakes from Talk ────────────────────────────────────────

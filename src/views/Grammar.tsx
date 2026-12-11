@@ -1,13 +1,15 @@
 /* Grammar: the topics of the active language in learning order (#grammar), a topic's lesson (#grammar/<topic>),
    and practice I start myself (#grammar/<topic>/practice, or #grammar/practice for the drills due across topics).
    Lessons are written by Claude Opus the first time and kept; drills have their own FSRS progress (src/state/grammar.ts)
-   and never join the daily reviews. */
+   and never join the daily reviews. Forms (#grammar/forms…, views/Forms.tsx) are shipped rules per pattern; their
+   drills are practised here too. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormTable, Rich } from "../components/FormTable";
 import { IconBack, IconNext, IconSparkle, IconSpeaker } from "../components/Icons";
 import { Line, Term, useDisplay } from "../components/Lx";
 import { StorySheet } from "../components/StorySheet";
 import { WordPop } from "../components/WordPop";
+import { chapterById, hasForms, isChapterId, useForms } from "../data/forms";
 import { LEVEL_LABEL, topicById, topicsFor, type Level, type Topic } from "../data/grammar";
 import { checkForm, type Verdict } from "../lib/check";
 import { LANG } from "../lib/langs";
@@ -24,20 +26,36 @@ import {
 } from "../state/grammar";
 import { getState, useAppState } from "../state/store";
 import { buildsForTopic } from "../state/build";
+import { Forms, formsHref } from "./Forms";
 import type { Drill, GCard, Lang, Sentence, Token } from "../types";
 
 export function Grammar({ lang, sub }: { lang: Lang; sub?: string }) {
-  const [id, mode] = (sub ?? "").split("/");
+  const [id, mode, extra] = (sub ?? "").split("/");
+  if (id === "forms") return extra === "practice" ? <ChapterPractice lang={lang} id={mode} /> : <Forms lang={lang} id={mode} />;
   if (id === "practice") return <Practice lang={lang} />;
   const topic = topicById(lang, id);
-  if (topic && mode === "practice") return <Practice lang={lang} topic={topic} />;
+  if (topic && mode === "practice") return <Practice lang={lang} unit={{ id: topic.id, title: topic.title, href: href("grammar", topic.id) }} />;
   if (topic) return <TopicPage lang={lang} topic={topic} />;
   return <Overview lang={lang} />;
 }
 
-const Back = ({ to }: { to?: Topic }) => (
-  <a className="back" href={to ? href("grammar", to.id) : href("grammar")}><IconBack /> {to ? to.title : "Grammar"}</a>
+/** What a practice round is about: a topic's lesson or a Forms chapter. */
+interface Unit { id: string; title: string; href: string }
+
+const Back = ({ to }: { to?: Unit }) => (
+  <a className="back" href={to ? to.href : href("grammar")}><IconBack /> {to ? to.title : "Grammar"}</a>
 );
+
+/** A topic's or a chapter's title, for a drill in a mixed round. */
+const unitTitle = (lang: Lang, id: string) => topicById(lang, id)?.title ?? chapterById(id)?.title;
+
+function ChapterPractice({ lang, id }: { lang: Lang; id: string }) {
+  const { ready } = useForms(lang);
+  if (!ready) return <p className="muted">Loading…</p>;
+  const ch = chapterById(id);
+  if (!ch) return <Forms lang={lang} />;
+  return <Practice lang={lang} unit={{ id: ch.id, title: ch.title, href: formsHref(ch.id) }} />;
+}
 
 // ── the topic list ────────────────────────────────────────────
 
@@ -57,6 +75,16 @@ function Overview({ lang }: { lang: Lang }) {
         <h1 className="display">Grammar</h1>
         <p className="muted">Short lessons with tables and examples, written for your level the first time you open one, and exercises to practise when you choose.</p>
       </div>
+
+      {hasForms(lang) && (
+        <a className="card link-card" href={formsHref()}>
+          <span className="link-card-main">
+            <b>Forms: every verb, noun and adjective</b>
+            <span className="muted small">The patterns behind all the forms, how to tell which one a word follows, and the exceptions.</span>
+          </span>
+          <IconNext className="chev" />
+        </a>
+      )}
 
       {(due > 0 || hint) && (
         <section className="card note-card grammar-next">
@@ -313,7 +341,14 @@ const TYPE_TIP: Partial<Record<Lang, string>> = {
 /** The drill's sentence with the answer in the gap. */
 const filled = (d: Drill, answer = d.answer) => d.sentence.replace("___", answer);
 
-function Practice({ lang, topic }: { lang: Lang; topic?: Topic }) {
+/** A mixed round can hold Forms drills: their language's file has to be loaded first. */
+function Practice({ lang, unit }: { lang: Lang; unit?: Unit }) {
+  const { ready } = useForms(lang);
+  return ready ? <Round lang={lang} unit={unit} /> : <p className="muted">Loading…</p>;
+}
+
+function Round({ lang, unit }: { lang: Lang; unit?: Unit }) {
+  const topic = unit;
   const [round, setRound] = useState<Item[]>(() => {
     const s = getState();
     return topic ? practiceRound(s, topic.id).map((drill) => ({ topic: topic.id, drill })) : mixedRound(s, lang);
@@ -344,7 +379,7 @@ function Practice({ lang, topic }: { lang: Lang; topic?: Topic }) {
           <p className="muted">{round.length ? `${right} of ${round.length} right.` : topic ? "This lesson has no exercises yet." : "No exercises are due again. Open a topic to practise it."}</p>
           <div className="btn-row">
             {round.length > 0 && <button type="button" className="btn primary" onClick={again}>Another round</button>}
-            <a className="btn ghost" href={topic ? href("grammar", topic.id) : href("grammar")}>{topic ? "Back to the lesson" : "All topics"}</a>
+            <a className="btn ghost" href={topic ? topic.href : href("grammar")}>{!topic ? "All topics" : isChapterId(topic.id) ? "Back to the chapter" : "Back to the lesson"}</a>
           </div>
         </section>
       )}
@@ -360,8 +395,10 @@ function DrillCard({ lang, item, n, of, showTopic, onNext }: { lang: Lang; item:
   const [counted, setCounted] = useState(false);
   const before = useRef<GCard | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
-  const topic = topicById(lang, item.topic);
+  const title = unitTitle(lang, item.topic);
   const [pre, post] = drill.sentence.split("___");
+  /** a Forms drill: just the word and what to make of it, no sentence */
+  const bare = drill.sentence === "___";
 
   useEffect(() => { input.current?.focus({ preventScroll: true }); }, []);
 
@@ -381,17 +418,19 @@ function DrillCard({ lang, item, n, of, showTopic, onNext }: { lang: Lang; item:
   return (
     <section className="card drill">
       <div className="row-between">
-        <span className="eyebrow">{n} of {of}{showTopic && topic ? ` · ${topic.title}` : ""}</span>
+        <span className="eyebrow">{n} of {of}{showTopic && title ? ` · ${title}` : ""}</span>
         <span className="tag">{drill.hint}</span>
       </div>
 
       <p className={`drill-sentence lx lx-${lang}`} lang={LANG[lang].bcp} dir={LANG[lang].dir}>
+        {bare && <><Term lang={lang} text={drill.base} d={d} /><span className="muted drill-arrow" aria-hidden="true">{LANG[lang].dir === "rtl" ? "←" : "→"}</span></>}
         {pre && <Term lang={lang} text={pre} d={d} />}
         {verdict ? <span className={`drill-answer ${verdict === "right" || counted ? "ok" : "no"}`}><Term lang={lang} text={drill.answer} d={d} /></span> : <span className="cloze-gap" aria-label="gap">{"  "}</span>}
         {post && <Term lang={lang} text={post} d={d} />}
       </p>
       {drill.reading && <p className="muted drill-reading" dir="ltr">{verdict ? drill.reading.replace("___", drill.answerReading ?? "___") : drill.reading}</p>}
-      {drill.base && <p className="drill-base">(<Term lang={lang} text={drill.base} d={d} />)</p>}
+      {!drill.reading && drill.answerReading && verdict && <p className="muted drill-reading" dir="ltr">{drill.answerReading}</p>}
+      {drill.base && !bare && <p className="drill-base">(<Term lang={lang} text={drill.base} d={d} />)</p>}
       <p className="muted small">{drill.tr}</p>
 
       {!verdict ? (
@@ -406,7 +445,7 @@ function DrillCard({ lang, item, n, of, showTopic, onNext }: { lang: Lang; item:
           <p className={`verdict ${counted ? "right" : verdict}`}>
             {counted ? "Counted as right" : verdict === "right" ? "Right" : verdict === "almost" ? `Almost: check the accents (you typed ${typed})` : typed.trim() ? `You typed: ${typed}` : "The answer"}
           </p>
-          <p className="small"><Rich text={drill.why} /></p>
+          {drill.why && <p className="small"><Rich text={drill.why} /></p>}
           {drill.alts.length > 0 && <p className="muted small">Also right: {drill.alts.join(", ")}</p>}
           <div className="btn-row">
             <button type="button" className="btn primary" autoFocus onClick={next}>Next</button>

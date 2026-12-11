@@ -8,6 +8,7 @@ import { setStyle, setTheme, type Style, type Theme } from "../../src/lib/theme"
 import { hideToast } from "../../src/lib/toast";
 import { setsFor, SOUNDS } from "../../src/data/scripts";
 import { topicsFor } from "../../src/data/grammar";
+import type { FormsBook } from "../../src/data/forms";
 import type { Lang } from "../../src/types";
 import { DEVICE, fixtureSources, fixtureState } from "./fixture";
 
@@ -20,8 +21,11 @@ type Audit = {
   style: (s: Style) => void;
   hideToast: () => void;
   /** what to open in this language */
-  ids: (l: Lang) => { story?: string; read?: string; chat?: string; chatOpen?: string; word?: string; topic?: string; topicNoLesson?: string; set?: string; sounds: boolean; build?: string; file: string };
+  ids: (l: Lang) => { story?: string; read?: string; chat?: string; chatOpen?: string; word?: string; topic?: string; topicNoLesson?: string; set?: string; sounds: boolean; build?: string; file: string; chapter?: string };
 };
+
+/** The Forms books, loaded with the hook so `ids` can name a chapter without waiting. */
+const BOOKS = import.meta.glob<{ default: FormsBook }>("../../src/data/forms/*.ts", { eager: true });
 
 const audit: Audit = {
   ready: () => !!document.querySelector("main"),
@@ -50,6 +54,8 @@ const audit: Audit = {
       sounds: !!SOUNDS[l],
       build: s.builds.find((b) => b.lang === l)?.id,
       file: `f_audit_${l}`,
+      // the chapter with the most exceptions (the longest page)
+      chapter: BOOKS[`../../src/data/forms/${l}.ts`]?.default.chapters.reduce((a, b) => (b.exceptions.length > a.exceptions.length ? b : a)).id,
     };
   },
 };

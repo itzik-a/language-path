@@ -176,6 +176,14 @@ const base: Screen[] = [
     await sleep(500);
   } },
 
+  { id: "forms", name: "Grammar: Forms, the chapters", lang: "pl", hash: (c) => (c.ids.chapter ? "#grammar/forms" : null), bottom: true },
+  { id: "chapter", name: "A Forms chapter", lang: "pl", hash: (c) => (c.ids.chapter ? `#grammar/${enc(`forms/${c.ids.chapter}`)}` : null), bottom: true },
+  { id: "chapter-practice", name: "Forms practice: the answer shown", lang: "pl", hash: (c) => (c.ids.chapter ? `#grammar/${enc(`forms/${c.ids.chapter}/practice`)}` : null), steps: async ({ p, fail }) => {
+    if (!(await p.tap(".main input"))) return fail("No drill");
+    if (!(await p.tapText("Show me"))) return fail("No Show me button");
+    await sleep(500);
+    if (!(await p.eval<boolean>(`!!document.querySelector(".drill-back")`))) fail("The answer didn't show");
+  } },
   { id: "sidebar-end", name: "The sidebar scrolled to its end (Grammar, the sync button)", hash: "#today", on: ["tablet", "mac"], core: true, steps: async ({ p, fail }) => {
     await p.eval(`(() => { const s = document.querySelector(".sidebar"); s.scrollTop = s.scrollHeight; })()`);
     await sleep(300);
@@ -195,7 +203,7 @@ const base: Screen[] = [
 ];
 
 /** The screens each language gets (on the phone and the Mac, light). */
-const SWEEP = ["today", "review-shown", "read", "reader", "reader-word", "read-done", "chat", "chat-open", "words", "word", "script", "script-set", "grammar", "topic", "practice", "build-session"];
+const SWEEP = ["today", "review-shown", "read", "reader", "reader-word", "read-done", "chat", "chat-open", "words", "word", "script", "script-set", "grammar", "topic", "practice", "forms", "chapter", "chapter-practice", "build-session"];
 
 export const SCREENS: (Screen & { sweep?: boolean })[] = [
   ...base,

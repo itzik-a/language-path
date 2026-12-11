@@ -125,7 +125,7 @@ Status 2026-11-23: 1–8 built and live. Checked: phone and desktop widths, ligh
 - FSRS parameter optimisation from my own review logs (once there are a few thousand).
 - Arabic dialect (Levantine / Egyptian) as a conversation setting.
 - ~~Kanji cards (meaning + reading) for kanji met in words.~~ Built 2026-12-07: the 2,311 most used kanji come with the app (KANJIDIC2 + JMdict), new kanji cards each day (5 by default, kanji in my words first, then the most used), and a kanji I know well drops its furigana. See the Kanji bullet in CLAUDE.md.
-- Polish declension tables on noun / adjective pages.
+- ~~Polish declension tables on noun / adjective pages.~~ Built 2026-11-27 as G3 "All forms" (§7b): on any word's page in every language with a Grammar section, its full declension or conjugation, written by Claude Opus on request and kept on the word.
 - A phone-friendly "hands-free" talk mode (listen → reply → listen) and pronunciation feedback.
 - Import from feed-path (articles in Polish / Japanese / Arabic) into Read.
 - Hosting (2026-12-05, for later; for all my Pages apps, not only this one): move from GitHub Pages to Cloudflare Pages or Netlify (both free and both build from a private repo), then make the repos private. GitHub Pages on a private repo needs a paid plan. The new URL is a new origin, so on each device: reinstall the PWA, and re-enter the Claude / Google keys and the gist token + passphrase (the data comes back from the gist). Update the deploy workflow, the CLAUDE.md Deploy section, and the "never commit a real export (the repo is public)" note.
@@ -168,6 +168,18 @@ Decisions: sessions written by Claude in the method's style, never copied from a
 Status 2026-12-02: B1–B2 built and live. Checked in headless Chrome (phone and desktop widths, light and dark; Greek, Arabic, Japanese with hand-made sessions): the session list, the player (show, Got it / Not quite, a miss put back, the end), hands-free and pause, a "Say it" card in reviews (Greeklish typed answer counted right), the links on Today, Talk and the sidebar. Since checked on the real devices (2026-12-06).
 
 Not planned yet: audio that keeps playing with the iPhone screen locked (a web page's speech stops then; a whole session rendered into one audio track from Google clips might keep playing, to try later).
+
+## 7e. Forms: the rules behind every form (2026-12-11)
+
+The lessons explain one point at a time; "All forms" shows one word. What was missing: the **system**, so I can make any form of any verb, noun or adjective myself, with the exceptions. A **Forms** section under Grammar for all eleven languages: a fixed list of chapters per language, each one pattern (Spanish -ar verbs, stem-changing verbs, Polish feminine nouns, Arabic hollow verbs, Japanese godan verbs…). A chapter: how to spot the pattern from the dictionary form, the rules, model tables (tap to hear), the exceptions with their key forms (most common first), links to the lessons on the same thing, and drills that ask for a form of a word (many of them words I haven't met: the point is applying the rule), practised like a lesson's drills (own FSRS progress, never in the daily reviews; "Due again" mixes them in).
+
+Decisions (mine, 2026-12-11): the chapters are **shipped with the app**, written and checked when built, not written by Claude (offline, instant, free, fixed); verbs, nouns, adjectives, and pronouns / articles / numbers where a language declines them.
+
+- **F1** The section, chapter pages and practice, and Polish.
+- **F2** Russian and German. **F3** Greek and Arabic. **F4** Japanese and Portuguese. **F5** Spanish, French, Italian and Dutch.
+- **F6** "Any word": type any verb or noun, see all its forms (Claude, as "All forms") and which chapter's rule it follows, or that it's an exception; "All forms" on a word page names its chapter too.
+
+Status 2026-12-11: F1 built.
 
 ## 8. Decisions (2026-11-23)
 
