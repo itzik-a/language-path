@@ -179,7 +179,7 @@ Decisions (mine, 2026-12-11): the chapters are **shipped with the app**, written
 - **F2** Russian and German. **F3** Greek and Arabic. **F4** Japanese and Portuguese. **F5** Spanish, French, Italian and Dutch.
 - **F6** "Any word": type any verb or noun, see all its forms (Claude, as "All forms") and which chapter's rule it follows, or that it's an exception; "All forms" on a word page names its chapter too.
 
-Status 2026-12-11: F1 and F2 built.
+Status 2026-12-11: F1–F3 built.
 
 ## 8. Decisions (2026-11-23)
 

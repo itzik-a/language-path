@@ -131,10 +131,10 @@ function ChapterPage({ lang, book, ch }: { lang: Lang; book: FormsBook; ch: Chap
             {ch.exceptions.map(([word, gloss, forms, note], n) => (
               <li key={n}>
                 <span>
-                  <button type="button" className="fix-better" onClick={() => void speak(sayable(word), lang)}><Term lang={lang} text={word} d={d} /></button>
+                  <button type="button" className="fix-better" dir={LANG[lang].dir} onClick={() => void speak(sayable(word), lang)}><Term lang={lang} text={word} d={d} /></button>
                   <span className="muted small"> · {gloss}</span>
                 </span>
-                <button type="button" className="exc-forms" onClick={() => void speak(sayable(forms), lang)}><Term lang={lang} text={forms} d={d} /></button>
+                <button type="button" className="exc-forms" dir={LANG[lang].dir} onClick={() => void speak(sayable(forms), lang)}><Term lang={lang} text={forms} d={d} /></button>
                 {note && <span className="small muted"><Rich text={note} /></span>}
               </li>
             ))}

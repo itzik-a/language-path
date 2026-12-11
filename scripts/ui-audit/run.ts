@@ -98,7 +98,8 @@ async function runVariant(v: Variant, screens: Screen[], runDir: string, prevDir
           const s = ${JSON.stringify(stored)}; localStorage.clear(); for (const [k, v] of Object.entries(JSON.parse(s))) localStorage.setItem(k, v);
           const d = JSON.parse(localStorage.getItem("languagePath.device") || "{}"); d.lang = ${JSON.stringify(lang)}; localStorage.setItem("languagePath.device", JSON.stringify(d));
         })()`).catch(() => {});
-        if (dirty) { await p.eval(`__audit.seed()`); await sleep(300); dirty = false; }
+        // seed() saves the page's prefs, which still hold the last screen's language: set this one again after it
+        if (dirty) { await p.eval(`__audit.seed()`); await p.eval(`__audit.lang(${JSON.stringify(lang)})`); await sleep(300); dirty = false; }
         ctx.ids = await p.eval<Ids>(`__audit.ids(${JSON.stringify(lang)})`);
         const hash = typeof s.hash === "function" ? s.hash(ctx) : s.hash;
         if (hash == null) continue;
