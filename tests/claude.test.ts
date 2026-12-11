@@ -57,6 +57,7 @@ describe("Claude jobs", () => {
     expect(usage.reduce((n, x) => n + x.calls, 0)).toBe(before + 1);
     expect(usage.reduce((n, x) => n + x.usd, 0) - usdBefore).toBeCloseTo((10 * 4 + 10 * 20) / 1e6, 8); // 10 in, 10 out on Opus 5.5
     expect(usage[0].id).toMatch(/^u_\d{4}-\d{2}_/);
+    expect(usage[0].inTok).toBeGreaterThanOrEqual(10); // prompt tokens counted, for the share read from the cache
   });
 
   it("annotates in chunks and keeps Japanese readings", async () => {
@@ -138,6 +139,10 @@ describe("conversation", () => {
     expect(r.fix).toEqual({ better: "Poproszę kawę.", why: "kawa → kawę: the object takes the accusative." }); // no topic list given: no topic
     expect(sentenceText(r.reply)).toBe("Proszę bardzo!");
     expect(JSON.stringify(sent[0].body.messages)).toContain("Learner: Poproszę kawa.");
+    // the system prompt is cached: every turn of a chat sends the same one
+    const system = sent[0].body.system as { type: string; text: string; cache_control?: { type: string } }[];
+    expect(system[0].cache_control).toEqual({ type: "ephemeral" });
+    expect(system[0].text).toContain("café");
   });
   it("leaves out a correction that isn't needed", async () => {
     setPrefs({ claudeKey: "sk-ant-test" });

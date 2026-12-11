@@ -290,6 +290,9 @@ export function recordUsage(model: string, tokens: TokenCounts) {
     u.calls += 1;
     u.usd = Math.round((u.usd + costUsd(model, tokens)) * 1e6) / 1e6;
     u.last = now;
+    const read = tokens.cache_read_input_tokens ?? 0;
+    u.inTok = (u.inTok ?? 0) + (tokens.input_tokens ?? 0) + read + (tokens.cache_creation_input_tokens ?? 0);
+    u.cacheTok = (u.cacheTok ?? 0) + read;
     u.updatedAt = now;
   });
 }

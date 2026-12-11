@@ -12,7 +12,9 @@ describe("Claude cost", () => {
     expect(costUsd("claude-opus-5-5", { input_tokens: 1_000_000, output_tokens: 1_000_000 })).toBeCloseTo(24);
     expect(costUsd("claude-sonnet-5-5", { input_tokens: 1_000_000, output_tokens: 100_000 })).toBeCloseTo(3);
     expect(costUsd("claude-haiku-5-5", { input_tokens: 10_000, output_tokens: 2_000 })).toBeCloseTo(0.002);
-    expect(costUsd("claude-opus-5-5", { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000 })).toBeCloseTo(0.4 + 5);
+    expect(costUsd("claude-opus-5-5", { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000 })).toBeCloseTo(0.2 + 5); // reads 0.05× on Opus 5.5
+    expect(costUsd("claude-sonnet-5-5", { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000 })).toBeCloseTo(0.1);
+    expect(costUsd("claude-opus-5", { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000 })).toBeCloseTo(0.5); // 0.1× elsewhere
     expect(costUsd("claude-haiku-5-5", { input_tokens: 200_000, output_tokens: 0 })).toBeCloseTo(0.1); // the long-prompt rate
     expect(costUsd("claude-some-new-model", { input_tokens: 1_000_000, output_tokens: 0 })).toBeCloseTo(5);
     expect(costUsd("claude-opus-5-5", { input_tokens: null, output_tokens: null })).toBe(0);
@@ -29,7 +31,9 @@ describe("Claude cost", () => {
     expect(money(sum.usd)).toBe("$0.09");
     expect(money(0.001)).toBe("under $0.01");
     expect(money(0)).toBe("$0.00");
-    expect(usageSummary({ usage: [] }, now)).toEqual({ usd: 0, calls: 0, last: 0 });
+    expect(usageSummary({ usage: [] }, now)).toEqual({ usd: 0, calls: 0, last: 0, cached: 0 });
+    const withCache = { usage: [{ ...u("u_2026-11_mac", "2026-11", 0.05, 10, now), inTok: 8000, cacheTok: 6000 }, u("u_2026-11_phone", "2026-11", 0.01, 1, now)] };
+    expect(usageSummary(withCache, now).cached).toBeCloseTo(0.75); // a record from before the counts adds nothing
   });
 
   it("syncs: each device's record merges by updatedAt, older copies load without it", () => {

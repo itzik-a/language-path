@@ -46,7 +46,7 @@ export function ClaudeSection() {
       )}
       {use.last > 0 && (
         <p className="small">
-          Last call {ago(use.last)} · this month {money(use.usd)}{use.calls ? ` · ${use.calls} ${use.calls === 1 ? "call" : "calls"}` : ""}
+          Last call {ago(use.last)} · this month {money(use.usd)}{use.calls ? ` · ${use.calls} ${use.calls === 1 ? "call" : "calls"}` : ""}{use.cached >= 0.01 ? ` · ${Math.round(use.cached * 100)}% of prompts from the cache` : ""}
           <span className="muted"> · an estimate from token counts, all your devices; the Claude Console has the bill</span>
         </p>
       )}

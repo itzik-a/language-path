@@ -50,6 +50,8 @@ function explain(e: unknown): ClaudeError {
 export async function ask<S extends z.ZodType>(schema: S, opts: {
   system: string; user: string; effort?: "low" | "medium" | "high"; maxTokens?: number; history?: Anthropic.Beta.BetaMessageParam[];
   model?: Model; stream?: boolean;
+  /** cache the system prompt (5 minutes): for jobs that send the same long one again and again, like a chat's turns */
+  cache?: boolean;
 }): Promise<z.infer<S>> {
   const model = opts.model ?? getPrefs().model;
   const withFallback = model !== "claude-haiku-5-5";
@@ -58,7 +60,7 @@ export async function ask<S extends z.ZodType>(schema: S, opts: {
       model,
       max_tokens: opts.maxTokens ?? 16000,
       ...(withFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-      system: opts.system,
+      system: opts.cache ? [{ type: "text" as const, text: opts.system, cache_control: { type: "ephemeral" as const } }] : opts.system,
       messages: [...(opts.history ?? []), { role: "user" as const, content: opts.user }],
       output_config: { format: betaZodOutputFormat(schema), effort: opts.effort ?? "low" },
     };
@@ -278,6 +280,7 @@ function topicLines(topics: Topic[] | undefined): string {
 export async function chatTurn(lang: Lang, o: { level: string; known: string; scenario: string; lines: ChatLine[]; topics?: Topic[] }) {
   const transcript = o.lines.map((l) => `${l.who === "me" ? "Learner" : "You"}: ${l.text}`).join("\n");
   const r = await ask(TurnZ, {
+    cache: true, // the same rules, scene and word list every turn of a chat: later turns read it from the cache
     system: [
       `You are a friendly conversation partner for a language learner, speaking ${LANG_RULES[lang]}`,
       TOKEN_RULES,

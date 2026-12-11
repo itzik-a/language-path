@@ -258,6 +258,9 @@ export interface Usage extends Item {
   usd: number;
   /** the latest call, ms */
   last: number;
+  /** prompt tokens this month (cache reads and writes included), and how many of them were cache reads */
+  inTok?: number;
+  cacheTok?: number;
 }
 
 export interface LangSettings {

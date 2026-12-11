@@ -126,7 +126,7 @@ Status 2026-11-23: 1–8 built and live. Checked: phone and desktop widths, ligh
 - Arabic dialect (Levantine / Egyptian) as a conversation setting.
 - ~~Kanji cards (meaning + reading) for kanji met in words.~~ Built 2026-12-07: the 2,311 most used kanji come with the app (KANJIDIC2 + JMdict), new kanji cards each day (5 by default, kanji in my words first, then the most used), and a kanji I know well drops its furigana. See the Kanji bullet in CLAUDE.md.
 - ~~Polish declension tables on noun / adjective pages.~~ Built 2026-11-27 as G3 "All forms" (§7b): on any word's page in every language with a Grammar section, its full declension or conjugation, written by Claude Opus on request and kept on the word.
-- A phone-friendly "hands-free" talk mode (listen → reply → listen) and pronunciation feedback.
+- A phone-friendly "hands-free" talk mode (listen → reply → listen) and pronunciation feedback. Planned 2026-12-11: §7f.
 - Import from feed-path (articles in Polish / Japanese / Arabic) into Read.
 - Hosting (2026-12-05, for later; for all my Pages apps, not only this one): move from GitHub Pages to Cloudflare Pages or Netlify (both free and both build from a private repo), then make the repos private. GitHub Pages on a private repo needs a paid plan. The new URL is a new origin, so on each device: reinstall the PWA, and re-enter the Claude / Google keys and the gist token + passphrase (the data comes back from the gist). Update the deploy workflow, the CLAUDE.md Deploy section, and the "never commit a real export (the repo is public)" note.
 
@@ -180,6 +180,30 @@ Decisions (mine, 2026-12-11): the chapters are **shipped with the app**, written
 - **F6** "Any word": type any verb or noun, see all its forms (Claude, as "All forms") and which chapter's rule it follows, or that it's an exception; "All forms" on a word page names its chapter too.
 
 Status 2026-12-11: F1–F6 built.
+
+## 7f. Hands-free Talk, with "the mic heard" flags (planned 2026-12-11)
+
+Talk today needs a tap on the mic for every line, and its corrections only judge the words (from the recogniser's text), never the sound. What I want: a conversation I can hold while walking or cooking, the phone in my pocket or on the table, and a hint when a word I said didn't come across.
+
+**Hands-free loop.** A "Hands-free" switch in a chat (per device, like Build-up's). The partner's line is spoken; when the voice ends the mic opens by itself; when I stop talking (the recogniser's own end of speech, plus a short pause) my line is sent; Claude answers; it is spoken; the mic opens again. The screen stays on (`keepAwake()`), a big Pause button fills the bottom of the screen, and two silent turns in a row pause it ("Still there? Tap to go on"). A correction is read out after my line when there is one ("Better: …", in the language's voice; a setting, on by default), so I hear it without looking. Saying nothing but "stop" / "pause" in English or the language pauses too. Finishing the chat still gives the review.
+
+**The mic-heard flags (the cheap pronunciation feedback).** No outside service, no audio leaves the device: only the recogniser's text, as today. A line I said (not typed) is marked `spoken` and sent to Claude with the recogniser's other guesses when the browser gives them (Chrome gives several with confidence; iPhone usually one). In the same chat-turn call, Claude lists the words that look misheard: not a word of the language, a near miss of a word that fits the sentence, or a word the other guesses disagree on (`heard` → `meant`, at most 3; [] usually). Under my bubble: "the mic heard *mosze*: *może*?". Tap the word to hear it, then "Say it again" checks just that word with `spokenMatch()` (right / close / off). The chat review gets a line "Words the mic didn't catch", and each can start that word's "say" card when it is one of my words.
+
+What it can't do: tell which sound was off, or catch a wrong sound that still lands on the right word (the recogniser is forgiving and knows the language, so a wrong vowel often still gives the right word). It is a "did it come across" check, the same thing a native listener does. Real scoring (per sound) would need a speech service such as Azure Pronunciation Assessment with its own key and my recordings sent to it: left out (my data rule).
+
+**Risk: the iPhone.** iOS Safari may refuse to open the mic without a tap, or the speech voice and the mic may fight over the audio session. Check this first on the real iPhone (installed app). If it refuses: hands-free becomes "one tap anywhere on the screen to talk", everything else the same. Speech also stops when the screen locks (as in Build-up).
+
+**Cost, with my Claude key on the device** (prices: Opus 5.5 $4 / $20 per million tokens in / out, cache reads $0.20; Sonnet 5.5 $2 / $10; Haiku 5.5 $0.10 / $0.50). Estimates from the prompt as built, not measured: Settings → Claude shows the real cost after a session.
+- One turn now: about 3,000–4,500 tokens in (rules, scene, my level, up to 700 known words, the grammar topic list, the schema, the chat so far) and 600–900 out (the reply comes back word by word with lemma and gloss, so it is JSON-heavy). On Opus 5.5 that is about **$0.03 a turn**, half input and half output.
+- The flags add a few words of output when there are any: about $0.0005 a turn. The alternatives add ~20 tokens in. Negligible.
+- Hands-free makes turns quicker, about 2–3 a minute. A 15-minute session ≈ 35 turns + the review ≈ **$1.10 on Opus 5.5**, $0.55 on Sonnet 5.5, $0.03 on Haiku 5.5 (Talk uses the model chosen in Settings).
+- **Prompt caching** cuts that: within a chat everything before the newest lines is the same each turn, and cache reads are 0.05× on Opus 5.5 / Sonnet 5.5. Input drops from ~$0.016 to ~$0.003 a turn, so ≈ **$0.65 a session on Opus 5.5** ($0.33 on Sonnet). Turns more than 5 minutes apart miss the cache (no harm, normal price).
+- Daily 15 minutes ≈ $20 a month on Opus 5.5 with caching, ≈ $10 on Sonnet 5.5, under $1 on Haiku 5.5. (Speech in and out is free: the device's recogniser and voices, or Google's voices with my Google key, as now.)
+
+Milestones:
+- **H1** Prompt caching for Talk (and every job with a long fixed system prompt), and `cost.ts` priced right for it: cache reads are 0.05× on Opus 5.5 and Sonnet 5.5, not 0.1×. Usage shows cache reads.
+- **H2** Hands-free Talk: the switch, the loop, end of speech, pause and silent turns, corrections read out, wake lock. First checked on the iPhone; the tap-to-talk fallback if iOS refuses.
+- **H3** The mic-heard flags: `spoken` lines (optional field), the recogniser's other guesses, `heard` in the chat-turn schema (tested), flags under my bubble with hear / say again, the review's list and "say" cards.
 
 ## 8. Decisions (2026-11-23)
 
