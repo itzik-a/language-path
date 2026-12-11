@@ -9,7 +9,7 @@ import { IconBack, IconNext, IconSparkle, IconSpeaker } from "../components/Icon
 import { Line, Term, useDisplay } from "../components/Lx";
 import { StorySheet } from "../components/StorySheet";
 import { WordPop } from "../components/WordPop";
-import { chapterById, hasForms, isChapterId, useForms } from "../data/forms";
+import { chapterById, formsHref, hasForms, isChapterId, useForms } from "../data/forms";
 import { LEVEL_LABEL, topicById, topicsFor, type Level, type Topic } from "../data/grammar";
 import { checkForm, type Verdict } from "../lib/check";
 import { LANG } from "../lib/langs";
@@ -26,7 +26,7 @@ import {
 } from "../state/grammar";
 import { getState, useAppState } from "../state/store";
 import { buildsForTopic } from "../state/build";
-import { Forms, formsHref } from "./Forms";
+import { Forms } from "./Forms";
 import type { Drill, GCard, Lang, Sentence, Token } from "../types";
 
 export function Grammar({ lang, sub }: { lang: Lang; sub?: string }) {

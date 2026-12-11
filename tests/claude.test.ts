@@ -224,3 +224,29 @@ describe("grammar", () => {
     expect(sent[0].body.system).toContain("pl-acc = Accusative");
   });
 });
+
+import { wordForms } from "../src/lib/claude";
+describe("all forms of a word", () => {
+  const table = { title: "Present", cols: ["person", "form"], rows: [{ head: "ja", cells: ["mówię"] }], note: "" };
+  const chapters = [{ id: "pl-f-v-present", title: "Present tense" }, { id: "pl-f-n-masc", title: "Masculine nouns" }];
+
+  it("sends the chapter list on Opus and keeps a chapter the book has, with its rule", async () => {
+    setPrefs({ claudeKey: "sk-ant-test", model: "claude-haiku-5-5" });
+    const sent = fake({ lemma: "mówić", gloss: "to speak", tables: [table], note: "", chapter: " pl-f-v-present ", rule: "-ić verb: mówię, mówisz" });
+    const r = await wordForms("pl", { lemma: "mówi", gloss: "" }, "beginner", chapters);
+    expect(sent[0].body.model).toBe("claude-opus-5-5");
+    const user = JSON.stringify(sent[0].body.messages);
+    expect(user).toContain("Give every form of: mówi.");
+    expect(user).toContain("pl-f-v-present: Present tense");
+    expect(r).toMatchObject({ lemma: "mówić", gloss: "to speak", chapter: "pl-f-v-present", rule: "-ić verb: mówię, mówisz" });
+    expect(r.tables[0].rows[0].cells).toEqual(["mówię"]);
+  });
+
+  it("drops a chapter the book doesn't have, and keeps the typed word when no lemma comes back", async () => {
+    setPrefs({ claudeKey: "sk-ant-test" });
+    const sent = fake({ lemma: "", gloss: "", tables: [], note: "", chapter: "pl-f-made-up", rule: "whatever" });
+    const r = await wordForms("pl", { lemma: "kot", gloss: "cat", pos: "noun" }, "", chapters);
+    expect(JSON.stringify(sent[0].body.messages)).toContain("Give every form of: kot (cat, noun).");
+    expect(r).toMatchObject({ lemma: "kot", chapter: "", rule: "" });
+  });
+});

@@ -49,7 +49,7 @@ export interface Word extends Item {
   /** when it moved to learning (YYYY-MM-DD) */
   startedOn?: string;
   /** every form (declension / conjugation), written by Claude on request */
-  forms?: { tables: GTable[]; note: string; at: number };
+  forms?: { tables: GTable[]; note: string; at: number; chapter?: string; rule?: string }; // chapter: a Forms chapter id (optional, newer copies)
 }
 
 /** hear: a sentence I didn't (fully) understand by ear in a text: hear it, then see it (listening check, Read);

@@ -5,7 +5,8 @@ import { useEffect } from "react";
 import { FormTable, Rich } from "../components/FormTable";
 import { IconBack, IconNext } from "../components/Icons";
 import { Term, useDisplay } from "../components/Lx";
-import { KIND_LABEL, useForms, type Chapter, type ChapterKind, type FormsBook } from "../data/forms";
+import { AnyWord } from "../components/WordForms";
+import { formsHref, KIND_LABEL, useForms, type Chapter, type ChapterKind, type FormsBook } from "../data/forms";
 import { topicById } from "../data/grammar";
 import { LANG } from "../lib/langs";
 import { href } from "../lib/route";
@@ -14,7 +15,6 @@ import { topicProgress } from "../state/grammar";
 import { useAppState } from "../state/store";
 import type { Lang } from "../types";
 
-export const formsHref = (chapter?: string, practice = false) => href("grammar", ["forms", chapter, practice ? "practice" : ""].filter(Boolean).join("/"));
 
 /** Forms are read aloud as a list: the dots between groups become pauses. */
 const sayable = (s: string) => s.replace(/\s*[·|/]\s*/g, ", ").replace(/[()]/g, "");
@@ -49,6 +49,7 @@ function Overview({ lang, book }: { lang: Lang; book: FormsBook }) {
       <section className="card lesson-intro">
         {book.intro.map((p, i) => <p key={i}><Rich text={p} /></p>)}
       </section>
+      <AnyWord lang={lang} book={book} />
       {kinds.map((k) => (
         <section key={k} className="grammar-level">
           <h2 className="eyebrow">{KIND_LABEL[k]}</h2>

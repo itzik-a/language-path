@@ -894,6 +894,10 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
 .forms-exc li > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
 .forms-nav { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .forms-nav a:last-child { margin-inline-start: auto; }
+.forms-follows { display: grid; gap: 2px; margin: 4px 0 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.any-word-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.any-word-form .text-input { flex: 1 1 12rem; min-width: 0; }
+.any-word-head { margin: 14px 0 4px; font-size: 1.25rem; }
 
 /* ── common words (Words → Most common words) ── */
 .range { width: 100%; accent-color: var(--accent); height: 32px; }

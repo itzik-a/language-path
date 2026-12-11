@@ -7,6 +7,7 @@
    - Text follows the lesson conventions: rules in plain English with **bold** / *italic*; Russian forms carry stress
      marks; Japanese table cells are "form (reading)", Arabic ones "form (transliteration)" (FormTable splits them). */
 import { useEffect, useState } from "react";
+import { href } from "../lib/route";
 import type { Drill, GTable, Lang } from "../types";
 
 export type ChapterKind = "verb" | "noun" | "adj" | "pron";
@@ -106,3 +107,6 @@ export function drillsOfChapter(id: string): Drill[] | undefined {
   const ch = chapterById(id);
   return ch && chapterDrills(ch);
 }
+
+/** #grammar/forms, a chapter, or its practice. */
+export const formsHref = (chapter?: string, practice = false) => href("grammar", ["forms", chapter, practice ? "practice" : ""].filter(Boolean).join("/"));

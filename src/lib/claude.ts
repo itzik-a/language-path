@@ -428,18 +428,31 @@ export async function moreDrills(lang: Lang, topic: Topic, o: { level: string; k
 }
 
 const FormsZ = z.object({
+  lemma: z.string().describe("the dictionary form of the word asked about (the infinitive, the nominative singular…), as a dictionary of the language lists it; if the learner typed an inflected form, the word it comes from"),
+  gloss: z.string().describe("a short English meaning of the word"),
   tables: z.array(TableZ).describe("the word's full paradigm, as tables small enough for a phone (at most 5 columns): nouns by case × number, adjectives by case × gender/number, verbs by person × tense (present, past, future; also the imperative and for Polish/Russian the aspect partner). [] if the word doesn't change"),
   note: z.string().describe("one or two lines: gender, aspect partner, stem changes or irregularities worth knowing; \"\" if none"),
+  chapter: z.string().describe("the id of the one chapter from the learner's forms book (listed in the request) whose rules this word follows, or which lists it as an exception; \"\" if none fits"),
+  rule: z.string().describe("one line: which pattern of that chapter the word follows (e.g. 'a -ać verb like czytać'), or what makes it an exception; \"\" if no chapter fits"),
 });
 
-/** Every form of one word (always Claude Opus 5.5). */
-export async function wordForms(lang: Lang, w: { lemma: string; gloss: string; pos?: string }, level: string) {
+/** Every form of one word (always Claude Opus 5.5). `chapters`: the language's forms book, so the answer can name the
+    chapter whose rule the word follows (an unknown id comes back as ""). */
+export async function wordForms(lang: Lang, w: { lemma: string; gloss: string; pos?: string }, level: string, chapters: { id: string; title: string }[] = []) {
   const r = await ask(FormsZ, {
     model: "claude-opus-5-5", effort: "medium", maxTokens: 20000,
     system: grammarSystem(lang, level),
-    user: `Give every form of: ${w.lemma} (${w.gloss}${w.pos ? `, ${w.pos}` : ""}).`,
+    user: [
+      `Give every form of: ${w.lemma}${w.gloss || w.pos ? ` (${[w.gloss, w.pos].filter(Boolean).join(", ")})` : ""}.`,
+      chapters.length ? `The learner's forms book has these chapters (id: title):\n${chapters.map((c) => `${c.id}: ${c.title}`).join("\n")}` : "",
+    ].filter(Boolean).join("\n\n"),
   });
-  return { tables: r.tables.map(cleanTable), note: r.note.trim() };
+  const chapter = chapters.some((c) => c.id === r.chapter.trim()) ? r.chapter.trim() : "";
+  return {
+    lemma: r.lemma.trim() || w.lemma, gloss: r.gloss.trim(),
+    tables: r.tables.map(cleanTable), note: r.note.trim(),
+    chapter, rule: chapter ? r.rule.trim() : "",
+  };
 }
 
 // ── build-up sessions ─────────────────────────────────────────

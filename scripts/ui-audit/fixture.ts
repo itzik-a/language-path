@@ -4,6 +4,7 @@
    file. Built from the starter stories, so every language shows its own script, direction and readings. Nothing in
    it is mine. */
 import { seedState } from "../../src/data/seed";
+import type { FormsBook } from "../../src/data/forms";
 import { topicsFor } from "../../src/data/grammar";
 import { BUILD_LANGS } from "../../src/state/build";
 import { sentenceText } from "../../src/lib/tokens";
@@ -14,6 +15,7 @@ const DAY = 86_400_000;
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 export const DEVICE = "auditdev";
+const BOOKS = import.meta.glob<{ default: FormsBook }>("../../src/data/forms/*.ts", { eager: true });
 
 /** A line's words with their readings: Japanese kana, Arabic Latin letters, else the text. */
 function reading(lang: Lang, s: Sentence): string | undefined {
@@ -97,6 +99,10 @@ export function fixtureState(now = Date.now()): AppState {
       else if (k < 15) w.status = "known";
       w.updatedAt = now;
     });
+    // the first word being learnt has its forms ("All forms"), with the chapter it follows: a book chapter's first table
+    const ch = BOOKS[`../../src/data/forms/${lang}.ts`]?.default.chapters[0];
+    const first = s.words.find((w) => w.lang === lang && w.status === "learning");
+    if (ch && first) first.forms = { tables: ch.tables.slice(0, 1), note: "A **regular** word: it follows the pattern.", chapter: ch.id, rule: "the usual endings, like the table's", at: now };
     // a second story, read, with a listening check half done
     s.texts.push({ ...story, id: `t_audit_${lang}`, title: story.title + " II", source: "claude", prompt: "a day at the market", createdOn: ymd(now - 2 * DAY), readAt: now - DAY, listens: 2, heard: story.sentences.map((_, k) => (k % 3) + 1), updatedAt: now - DAY } as Text);
     const done = chat(lang, story, now);
