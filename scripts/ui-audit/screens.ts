@@ -176,9 +176,9 @@ const base: Screen[] = [
     await sleep(500);
   } },
 
-  { id: "forms", name: "Grammar: Forms, the chapters", lang: "pl", hash: (c) => (c.ids.chapter ? "#grammar/forms" : null), bottom: true },
-  { id: "chapter", name: "A Forms chapter", lang: "pl", hash: (c) => (c.ids.chapter ? `#grammar/${enc(`forms/${c.ids.chapter}`)}` : null), bottom: true },
-  { id: "chapter-practice", name: "Forms practice: the answer shown", lang: "pl", hash: (c) => (c.ids.chapter ? `#grammar/${enc(`forms/${c.ids.chapter}/practice`)}` : null), steps: async ({ p, fail }) => {
+  { id: "forms", name: "Grammar: Forms, the chapters", hash: (c) => (c.ids.chapter ? "#grammar/forms" : null), bottom: true },
+  { id: "chapter", name: "A Forms chapter", hash: (c) => (c.ids.chapter ? `#grammar/${enc(`forms/${c.ids.chapter}`)}` : null), bottom: true },
+  { id: "chapter-practice", name: "Forms practice: the answer shown", hash: (c) => (c.ids.chapter ? `#grammar/${enc(`forms/${c.ids.chapter}/practice`)}` : null), steps: async ({ p, fail }) => {
     if (!(await p.tap(".main input"))) return fail("No drill");
     if (!(await p.tapText("Show me"))) return fail("No Show me button");
     await sleep(500);
