@@ -112,8 +112,10 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
   const [rate, setRate] = useLocalState<number>(`reader.rate.${lang}`, prefs.rate[lang]);
   const [pop, setPop] = useState<{ tok: Token; s: Sentence } | null>(null);
   const stopRef = useRef<() => void>(() => {});
+  /** Bumped by Stop and on leaving: a "go on to the next hidden line" waiting to start is dropped. */
+  const goOn = useRef(0);
   useReadingTime(lang);
-  useEffect(() => () => { stopSpeaking(); releaseMic(); }, []);
+  useEffect(() => () => { goOn.current++; stopSpeaking(); releaseMic(); }, []);
   const onKey = useRef<KeyHandler>(() => {});
   useKeys((e, typing) => onKey.current(e, typing));
 
@@ -136,7 +138,7 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
     setPaused(-1);
     stopRef.current = speakLines(lines, lang, (i) => setPlaying(i), { from, rate, gapMs: 350, onBreak });
   };
-  const stopAll = () => { stopRef.current(); stopSpeaking(); setPlaying(-1); setPaused(-1); setWaiting(-1); };
+  const stopAll = () => { goOn.current++; stopRef.current(); stopSpeaking(); setPlaying(-1); setPaused(-1); setWaiting(-1); };
   const playOne = (i: number) => {
     if (hide && !shownLines.has(i)) return void playHidden(i);
     setFocus(i); void speak(lines[i], lang, { rate });
@@ -157,7 +159,7 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
     const going = waiting === i || playing === i;
     setWaiting(-1);
     const j = nextHidden(i + 1, shown);
-    if (how === 3 && going && j >= 0) setTimeout(() => void playHidden(j), 450);
+    if (how === 3 && going && j >= 0) { const at = goOn.current; setTimeout(() => { if (goOn.current === at) void playHidden(j); }, 450); }
     else { if (how < 3) setFocus(i); if (j >= 0) setPaused(j); }
   };
   const playHiddenAll = () => {
@@ -278,11 +280,18 @@ function Shadow({ text, lang, rate }: { text: string; lang: Lang; rate: number }
   const [err, setErr] = useState("");
   const recRef = useRef<Awaited<ReturnType<typeof record>> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const alive = useRef(true);
+  // Closed (another tool, another line, leaving) while listening or recording: stop there, play nothing.
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; clearTimeout(timer.current); void recRef.current?.stop(); recRef.current = null; };
+  }, []);
 
   const stopRec = async () => {
     clearTimeout(timer.current);
     const u = await recRef.current?.stop();
     recRef.current = null;
+    if (!alive.current) return;
     if (u) { setUrl(u); setPhase("play"); await both(u); }
     setPhase("idle");
   };
@@ -292,7 +301,10 @@ function Shadow({ text, lang, rate }: { text: string; lang: Lang; rate: number }
     try {
       setPhase("listen");
       await speak(text, lang, { rate });
-      recRef.current = await record();
+      if (!alive.current) return;
+      const r = await record();
+      if (!alive.current) { void r.stop(); return; }
+      recRef.current = r;
       setPhase("rec");
       timer.current = setTimeout(() => void stopRec(), Math.min(15000, 2500 + text.length * 220));
     } catch {
@@ -332,11 +344,11 @@ function Dictation({ text, alt, lang, rate }: { text: string; alt: string; lang:
   return (
     <div className="tool-panel" dir="ltr">
       <p className="small muted">Listen and type what you hear{lang === "ja" ? " (romaji turns into kana)" : ""}. Play it as often as you like.</p>
-      <div className="row-between">
+      <form className="row-between" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) score(); }}>
         <button type="button" className="icon-btn" aria-label="Play" onClick={() => void speak(text, lang, { rate })}><IconPlay /></button>
         <input className="text-input grow" lang={LANG[lang].bcp} dir="auto" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={typed} onChange={(e) => { setTyped(e.target.value); setResult(null); }} />
-        <button type="button" className="btn sm" disabled={!typed.trim()} onClick={score}>Check</button>
-      </div>
+        <button type="submit" className="btn sm" disabled={!typed.trim()}>Check <Key k="↵" /></button>
+      </form>
       {result && (
         <p className={`verdict ${result.verdict}`}>
           {result.verdict === "right" ? "Exactly right." : `${Math.round(result.score * 100)}% of it.`} <span className="muted">The line: </span>

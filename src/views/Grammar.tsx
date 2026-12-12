@@ -379,7 +379,7 @@ function Round({ lang, unit }: { lang: Lang; unit?: Unit }) {
           <h2>{round.length ? "Round done" : "Nothing due"}</h2>
           <p className="muted">{round.length ? `${right} of ${round.length} right.` : topic ? "This lesson has no exercises yet." : "No exercises are due again. Open a topic to practise it."}</p>
           <div className="btn-row">
-            {round.length > 0 && <button type="button" className="btn primary" onClick={again}>Another round</button>}
+            {round.length > 0 && <button type="button" className="btn primary" autoFocus onClick={again}>Another round <Key k="↵" /></button>}
             <a className="btn ghost" href={topic ? topic.href : href("grammar")}>{!topic ? "All topics" : isChapterId(topic.id) ? "Back to the chapter" : "Back to the lesson"}</a>
           </div>
         </section>

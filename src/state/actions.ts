@@ -246,6 +246,12 @@ export function undoGrade(prev: Card) {
       s.settings.lang.ja = { ...s.settings.lang.ja, knownKanji: [...s.settings.lang.ja.knownKanji].filter((x) => x !== prev.kanji).join("") };
       s.settings.updatedAt = now;
     }
+    // the answer being undone added the word's "say" card (recognition got solid): take that out again
+    const at = cur?.log.at(-1)?.[0];
+    if (prev.kind === "recog" && prev.wordId && at) {
+      const say = s.cards.find((x) => x.id === cardId(prev.wordId!, "say"));
+      if (say && !say.deletedAt && !say.log.length && say.updatedAt === at) { say.deletedAt = now; say.updatedAt = now; }
+    }
     if (i >= 0) s.cards[i] = { ...prev, updatedAt: now };
     bumpDay(s, prev.lang, { reviews: -1 });
   });

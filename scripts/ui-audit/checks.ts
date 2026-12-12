@@ -275,6 +275,9 @@ window.__checks = function (o) {
     if (a.contains(b) || b.contains(a)) continue;
     let found = null;
     for (const ra of rects[i]) { for (const rb of rects[j]) { found = hit(ra, rb); if (found) break; } if (found) break; }
+    // furigana may overhang the next kana by up to half a ruby letter (as in Japanese typesetting): not a clash
+    const rb = [a, b].find((e) => e.tagName === "RUBY");
+    if (found && rb && found.width <= 0.5 * parseFloat(cs(rb.querySelector("rt") || rb).fontSize)) found = null;
     if (found) add("text-overlap", "high", "Text on top of text: “" + label(a).slice(0, 30) + "” and “" + label(b).slice(0, 30) + "”", a, found);
   }
 

@@ -4,7 +4,7 @@ import { fold } from "../src/lib/langs";
 import { DAY } from "../src/lib/dates";
 import { nextCard, queue } from "../src/lib/queue";
 import { Rating } from "../src/lib/srs";
-import { addScriptCards, grade, heardLine, heardShare, setStatus, startNewWords } from "../src/state/actions";
+import { addScriptCards, grade, heardLine, heardShare, setStatus, startNewWords, undoGrade } from "../src/state/actions";
 import { defaults, getState, replaceState } from "../src/state/store";
 
 beforeEach(() => replaceState(defaults()));
@@ -186,5 +186,21 @@ describe("listening check", () => {
     for (let i = 0; i < 14; i++) heardLine(t.id, i, 1);
     expect(getState().cards.filter((c) => c.kind === "hear").length).toBe(14);
     expect(queue(getState(), "es").fresh.filter((c) => c.kind === "hear").length).toBe(10);
+  });
+});
+
+describe("undo", () => {
+  it("takes back the say card an undone answer added", () => {
+    startNewWords("pl");
+    const s = getState();
+    const recog = s.cards.find((c) => c.lang === "pl" && c.kind === "recog")!;
+    // recognition one answer from solid: the next Easy crosses sayAfterDays and adds a say card
+    replaceState({ ...s, settings: { ...s.settings, lang: { ...s.settings.lang, pl: { ...s.settings.lang.pl, sayAfterDays: 1 } } } });
+    const prev = grade(recog.id, Rating.Easy)!;
+    const sayId = `c_${recog.wordId}_say`;
+    expect(getState().cards.find((c) => c.id === sayId && !c.deletedAt)).toBeTruthy();
+    undoGrade(prev);
+    expect(getState().cards.find((c) => c.id === sayId && !c.deletedAt)).toBeFalsy();
+    expect(getState().cards.find((c) => c.id === recog.id)!.log.length).toBe(0);
   });
 });

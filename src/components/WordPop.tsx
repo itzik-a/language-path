@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Line, Term, useDisplay } from "./Lx";
 import type { Explanation } from "../lib/claude";
 import { lemmaReading } from "../lib/furigana";
-import { wordKey } from "../lib/langs";
+import { LANG, wordKey } from "../lib/langs";
 import { href } from "../lib/route";
 import { speak } from "../lib/speech";
 import { sentenceText } from "../lib/tokens";
@@ -38,7 +38,7 @@ export function WordPop({ lang, tok, sentence, onClose, source = "text" }: { lan
       <div className="row-head">
         <div>
           <Term lang={lang} text={lemma} reading={reading} d={{ ...d, harakat: true }} forceReading className="word-big" />
-          {tok.t !== lemma && <span className="muted small">here: <span lang={lang}>{tok.t}</span></span>}
+          {tok.t !== lemma && <span className="muted small">here: <span lang={LANG[lang].bcp}>{tok.t}</span></span>}
           {(tok.x || w?.translit) && <span className="muted">{w?.translit ?? tok.x}</span>}
         </div>
         <button type="button" className="icon-btn" aria-label="Say it" onClick={() => void speak(lang === "ja" ? (reading ?? lemma) : lemma, lang)}><IconSpeaker /></button>

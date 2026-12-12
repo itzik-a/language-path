@@ -959,7 +959,11 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
 /* ---------- 44px tap targets on touch screens ----------
    Controls that look smaller get an invisible hit area laid over them (absolute ::after), so they look the same. */
 @media (pointer: coarse) {
-  .seg button, .text-btn, .link, .fix-better, .heard-word, .cell-say { position: relative; }
+  .seg button, .text-btn, .link, .fix-better, .heard-word, .cell-say, .reading-say { position: relative; }
+  .reading-say::after {
+    content: ""; position: absolute; top: -6px; bottom: -6px; left: 50%;
+    width: max(100%, 46px); transform: translateX(-50%);
+  }
   .seg button::after { content: ""; position: absolute; inset: -4px 0; }
   .seg button { min-width: 44px; }
   .cell-say::after {
@@ -1021,5 +1025,5 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
   }
   .grade, .option { position: relative; }
   .grade .key-hint, .option .key-hint { position: absolute; top: 5px; inset-inline-end: 6px; }
-  .chip .key-hint { margin-inline-start: 6px; }
+  .chip .key-hint, .text-btn .key-hint { margin-inline-start: 6px; }
 }

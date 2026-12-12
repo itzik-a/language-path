@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { IconBack, IconMic, IconNext, IconPause, IconPlay, IconPlus, IconSpeaker, IconStop, IconTalk } from "../components/Icons";
 import { Line, useDisplay } from "../components/Lx";
-import { useLocalState } from "../components/ui";
+import { Key, useLocalState } from "../components/ui";
+import { finePointer, useKeys, type KeyHandler } from "../lib/keys";
 import { WordPop } from "../components/WordPop";
 import { ago } from "../lib/dates";
 import { LANG, wordKey } from "../lib/langs";
@@ -132,7 +133,13 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
   const opts = useRef({ readFix });
   opts.current.readFix = readFix;
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const opened = useRef(false);
+  const onKey = useRef<KeyHandler>(() => {});
+  useKeys((e, typing) => onKey.current(e, typing));
+  // On the Mac the line box has the cursor: on opening, and again when Claude has answered (never on the phone:
+  // it would pop up the keyboard over the reply).
+  useEffect(() => { if (!busy && !pop && finePointer()) inputRef.current?.focus({ preventScroll: true }); }, [busy, pop, handsFree]);
   useTalkTime(lang);
   useEffect(() => () => { stopSpeaking(); hearing?.stop(); }, [hearing]);
   useEffect(() => () => { run.current++; rec.current?.stop(); tapWait.current?.(null); }, []);
@@ -263,6 +270,7 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
     if (chat && !chat.turns.length && !opened.current && hasClaude()) { opened.current = true; void partner(chat, voice && !handsFree); } // hands-free speaks it on Start
   }, [chat?.id]);
 
+  onKey.current = () => {};
   if (!chat) return (<><a className="back" href={href("talk")}><IconBack /> Talk</a><div className="card"><p className="muted">This conversation was removed.</p></div></>);
 
   /** Send my line; `alts` when it was said into the mic (then it's marked spoken). */
@@ -307,6 +315,35 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
   const mine = chat.turns.filter((t) => t.who === "me").length;
   const hfOn = handsFree && !chat.review && canListen();
   const hfActive = ACTIVE.includes(hf);
+  /** Claude's last line (P plays it, T translates it). */
+  let lastThem = -1;
+  chat.turns.forEach((t, i) => { if (t.who === "them") lastThem = i; });
+  const toggleTr = (i: number) => setShownTr((x) => { const n = new Set(x); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  /** Space in hands-free: whatever its main button does (Start / Go on, Tap to talk, Done, Pause). */
+  const hfSpace = () => {
+    if (hf === "tap") tapTalk();
+    else if (hf === "listening") rec.current?.stop();
+    else if (hfActive) halt("paused");
+    else void handsFreeLoop();
+  };
+
+  // Keys: Enter or / goes to the line box (Enter there sends, Esc leaves it); M speaks (the mic); P plays and
+  // T translates Claude's last line; H turns hands-free on and off; Space in hands-free = its main button.
+  onKey.current = (e, typing) => {
+    if (typing) {
+      if (e.key === "Escape" && e.target === inputRef.current) { inputRef.current?.blur(); return true; }
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (k === "p" && lastThem >= 0) { void speak(chat.turns[lastThem].text, lang); return true; }
+    if (k === "t" && lastThem >= 0 && chat.turns[lastThem].tr) { toggleTr(lastThem); return true; }
+    if (chat.review) return;
+    if (k === "h" && canListen()) { toggleHandsFree(); return true; }
+    if (hfOn) { if (e.key === " ") { hfSpace(); return true; } return; }
+    if (e.key === "Escape" && hearing) { hearing.stop(); return true; }
+    if ((e.key === "Enter" || e.key === "/") && inputRef.current) { inputRef.current.focus(); return true; }
+    if (k === "m" && canListen() && !busy) { void mic(); return true; }
+  };
 
   return (
     <div className={`chat${hfOn ? " hf" : ""}`}>
@@ -314,7 +351,7 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
         <a className="back" href={href("talk")}><IconBack /> Talk</a>
         <div className="btn-row">
           {!handsFree && <button type="button" className={`icon-btn${voice ? " on" : " subtle"}`} aria-pressed={voice} aria-label="Read replies aloud" title="Read replies aloud" onClick={() => setVoice(!voice)}><IconSpeaker /></button>}
-          {canListen() && !chat.review && <button type="button" className={`btn sm${handsFree ? " hf-on" : ""}`} aria-pressed={handsFree} disabled={busy && !handsFree} onClick={toggleHandsFree}><IconMic /> Hands-free</button>}
+          {canListen() && !chat.review && <button type="button" className={`btn sm${handsFree ? " hf-on" : ""}`} aria-pressed={handsFree} disabled={busy && !handsFree} onClick={toggleHandsFree}><IconMic /> Hands-free <Key k="H" /></button>}
           {mine >= 2 && !chat.review && <button type="button" className="btn sm" disabled={reviewing || busy} onClick={() => void finish()}>{reviewing ? "Reviewing…" : "Finish"}</button>}
         </div>
       </div>
@@ -328,8 +365,8 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
               {shownTr.has(i) && t.tr && <p className="bubble-tr" dir="ltr">{t.tr}</p>}
             </div>
             <div className="turn-tools">
-              <button type="button" className="text-btn" onClick={() => void speak(t.text, lang)}>Play</button>
-              {t.tr && <button type="button" className="text-btn" onClick={() => setShownTr((x) => { const n = new Set(x); if (n.has(i)) n.delete(i); else n.add(i); return n; })}>{shownTr.has(i) ? "Hide" : "Translate"}</button>}
+              <button type="button" className="text-btn" onClick={() => void speak(t.text, lang)}>Play{i === lastThem && <Key k="P" />}</button>
+              {t.tr && <button type="button" className="text-btn" onClick={() => toggleTr(i)}>{shownTr.has(i) ? "Hide" : "Translate"}{i === lastThem && <Key k="T" />}</button>}
             </div>
           </div>
         ) : (
@@ -387,10 +424,10 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
               : mine ? "Paused" : "Hands-free: listen, answer out loud, and it goes on by itself."}
           </p>
           <div className="hf-actions">
-            {hf === "tap" ? <button type="button" className="btn primary" onClick={tapTalk}><IconMic /> Tap to talk</button>
-              : hf === "listening" ? <button type="button" className="btn primary" onClick={() => rec.current?.stop()}>Done</button>
-              : !hfActive && <button type="button" className="btn primary" onClick={() => void handsFreeLoop()}><IconPlay /> {mine ? "Go on" : "Start"}</button>}
-            {(hfActive || hf === "tap") && <button type="button" className="btn" onClick={() => halt("paused")}><IconPause /> Pause</button>}
+            {hf === "tap" ? <button type="button" className="btn primary" onClick={tapTalk}><IconMic /> Tap to talk <Key k="Space" /></button>
+              : hf === "listening" ? <button type="button" className="btn primary" onClick={() => rec.current?.stop()}>Done <Key k="Space" /></button>
+              : !hfActive && <button type="button" className="btn primary" onClick={() => void handsFreeLoop()}><IconPlay /> {mine ? "Go on" : "Start"} <Key k="Space" /></button>}
+            {(hfActive || hf === "tap") && <button type="button" className="btn" onClick={() => halt("paused")}><IconPause /> Pause <Key k="Space" /></button>}
             <button type="button" className="text-btn small" aria-pressed={readFix} onClick={() => setReadFix(!readFix)}>Corrections aloud: {readFix ? "on" : "off"}</button>
           </div>
         </div>
@@ -399,13 +436,13 @@ function ChatView({ id, lang }: { id: string; lang: Lang }) {
       {!chat.review && !hfOn && (
         <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
           {canListen() && (
-            <button type="button" className={`icon-btn mic${hearing ? " live" : ""}`} aria-label={hearing ? "Stop listening" : "Speak"} onClick={() => void mic()} disabled={busy}>
+            <button type="button" className={`icon-btn mic${hearing ? " live" : ""}`} aria-label={hearing ? "Stop listening" : "Speak"} title={hearing ? "Stop listening (Esc)" : "Speak (M)"} onClick={() => void mic()} disabled={busy}>
               {hearing ? <IconStop /> : <IconMic />}
             </button>
           )}
-          <input className="text-input grow" lang={LANG[lang].bcp} dir="auto" value={text} onChange={(e) => setText(e.target.value)} disabled={busy && !text}
+          <input ref={inputRef} className="text-input grow" lang={LANG[lang].bcp} dir="auto" value={text} onChange={(e) => setText(e.target.value)}
             placeholder={hearing ? "Listening…" : lang === "ja" ? "Say it or type (romaji works)" : `Answer in ${LANG[lang].name}`} autoCapitalize="sentences" />
-          <button type="submit" className="btn primary" disabled={!text.trim() || busy}>Send</button>
+          <button type="submit" className="btn primary" disabled={!text.trim() || busy}>Send <Key k="↵" /></button>
         </form>
       )}
       {pop && <WordPop lang={lang} tok={pop.tok} sentence={pop.s} source="chat" onClose={() => setPop(null)} />}

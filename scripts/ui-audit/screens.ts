@@ -138,6 +138,16 @@ const base: Screen[] = [
   { id: "chat", name: "A conversation with corrections and a review", hash: (c) => (c.ids.chat ? `#talk/${enc(c.ids.chat)}` : null), bottom: true, core: true },
   { id: "chat-word", name: "A conversation, a word tapped", hash: (c) => (c.ids.chat ? `#talk/${enc(c.ids.chat)}` : null), steps: tapWord },
   { id: "chat-open", name: "A conversation going on", hash: (c) => (c.ids.chatOpen ? `#talk/${enc(c.ids.chatOpen)}` : null), bottom: true },
+  { id: "chat-keys", name: "A conversation with the keyboard: the line box has the cursor, Esc leaves it, T translates (Mac)", hash: (c) => (c.ids.chatOpen ? `#talk/${enc(c.ids.chatOpen)}` : null), on: ["mac"], steps: async ({ p, fail }) => {
+    await sleep(300);
+    if (!(await p.eval<boolean>(`document.activeElement === document.querySelector(".composer input")`))) return fail("The line box doesn't have the cursor");
+    await p.key("Escape"); await sleep(100);
+    const before = await p.eval<number>(`document.querySelectorAll(".bubble-tr").length`);
+    await p.key("t"); await sleep(200);
+    if ((await p.eval<number>(`document.querySelectorAll(".bubble-tr").length`)) !== before + 1) return fail("T didn't translate Claude's last line");
+    await p.key("Enter"); await sleep(100);
+    if (!(await p.eval<boolean>(`document.activeElement === document.querySelector(".composer input")`))) fail("Enter didn't go back to the line box");
+  } },
   { id: "chat-typing", name: "A conversation, typing (keyboard up)", hash: (c) => (c.ids.chatOpen ? `#talk/${enc(c.ids.chatOpen)}` : null), on: ["phone", "tablet"], steps: async ({ p, fail }) => {
     if (!(await p.tap(".main textarea, .main input"))) return fail("No field to type my line");
     await p.type("Hello");
