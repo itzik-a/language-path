@@ -343,6 +343,22 @@ export function addText(t: Text) {
   update((s) => { s.texts.push(t); });
 }
 
+/** A text split into words on the device (no meanings or translations yet: `isRough()`). */
+export const isRough = (t: Text) => t.sentences.length > 0 && t.sentences.every((x) => !x.tr);
+
+/** Claude's annotation for a text that was split on the device: its sentences (meanings, readings, translations)
+    and English title. The listening check's answers stay when the lines still match one for one. */
+export function annotateText(id: string, sentences: Sentence[], titleTr: string) {
+  update((s) => {
+    const t = s.texts.find((x) => x.id === id);
+    if (!t) return;
+    if (t.heard && sentences.length !== t.sentences.length) delete t.heard;
+    t.sentences = sentences;
+    if (titleTr) t.titleTr = titleTr;
+    t.updatedAt = Date.now();
+  });
+}
+
 export function markRead(id: string, on = true) {
   update((s) => { const t = s.texts.find((x) => x.id === id); if (t) { if (on) t.readAt = Date.now(); else delete t.readAt; t.updatedAt = Date.now(); } });
 }

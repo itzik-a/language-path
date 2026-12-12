@@ -204,3 +204,21 @@ describe("undo", () => {
     expect(getState().cards.find((c) => c.id === recog.id)!.log.length).toBe(0);
   });
 });
+
+describe("annotating a text split on the device", () => {
+  it("is rough until Claude's sentences replace it; the listening check stays when the lines match", async () => {
+    const { annotateText, isRough } = await import("../src/state/actions");
+    const base = getState().texts.find((t) => t.lang === "pl")!;
+    const rough = { ...base, id: "t_rough", source: "import" as const, sentences: [{ tokens: [{ t: "Tak", l: "tak" }], tr: "" }, { tokens: [{ t: "Nie", l: "nie" }], tr: "" }], heard: [3, 1] };
+    replaceState({ ...getState(), texts: [...getState().texts, rough] });
+    expect(isRough(rough)).toBe(true);
+    expect(isRough(base)).toBe(false);
+    annotateText("t_rough", [{ tokens: [{ t: "Tak", l: "tak", g: "yes" }], tr: "Yes." }, { tokens: [{ t: "Nie", l: "nie", g: "no" }], tr: "No." }], "Yes and no");
+    const t = getState().texts.find((x) => x.id === "t_rough")!;
+    expect(isRough(t)).toBe(false);
+    expect(t.titleTr).toBe("Yes and no");
+    expect(t.heard).toEqual([3, 1]);
+    annotateText("t_rough", [{ tokens: [{ t: "Tak. Nie.", l: "" }], tr: "Yes. No." }], "");
+    expect(getState().texts.find((x) => x.id === "t_rough")!.heard).toBeUndefined();
+  });
+});

@@ -132,6 +132,11 @@ const base: Screen[] = [
   { id: "story-sheet", name: "Write me a story (sheet)", hash: "#read", steps: tapOrFail("Write me a story") },
   { id: "paste-sheet", name: "Paste a text (sheet)", hash: "#read", steps: tapOrFail("Paste a text") },
   { id: "file", name: "An imported file", hash: (c) => `#read/${enc(c.ids.file)}`, bottom: true },
+  { id: "file-part", name: "An imported part opened: split on the device, Annotate with Claude", hash: (c) => `#read/${enc(c.ids.file)}`, steps: async (c) => {
+    if (!(await c.p.tap(".part-row"))) return c.fail("No part to open");
+    await sleep(800);
+    if (!(await c.p.eval<boolean>(`!!document.querySelector(".annotate-card")`))) c.fail("The opened part has no Annotate with Claude card");
+  } },
 
   // ── Talk ──
   { id: "talk", name: "Talk: scenes", hash: "#talk", bottom: true, core: true },

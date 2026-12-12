@@ -12,13 +12,15 @@ import { check, foldAccents, likeness } from "../lib/check";
 import { coverage, isKnown, knownSet } from "../lib/coverage";
 import { useFreq } from "../lib/freq";
 import { fold, LANG } from "../lib/langs";
-import { setPrefs, usePrefs } from "../lib/prefs";
+import { hasClaude, setPrefs, usePrefs } from "../lib/prefs";
+import { useJob } from "../lib/jobs";
+import { showToast } from "../lib/toast";
 import { canRecord, playUrl, record, releaseMic } from "../lib/recorder";
 import { href } from "../lib/route";
 import { speak, speakLines, stopSpeaking } from "../lib/speech";
 import { sentenceText, speakText } from "../lib/tokens";
 import { toKana } from "../lib/romaji";
-import { countListen, heardLine, heardShare, live, logTime, markRead, removeText } from "../state/actions";
+import { annotateText, countListen, heardLine, heardShare, isRough, live, logTime, markRead, removeText } from "../state/actions";
 import { useAppState } from "../state/store";
 import type { Lang, Sentence, Text, Token } from "../types";
 
@@ -187,6 +189,8 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
         <span className="muted">{t.titleTr ? `${t.titleTr} · ` : ""}{Math.round(c.pct * 100)}% of the words known</span>
       </div>
 
+      {isRough(t) && <Annotate t={t} lang={lang} />}
+
       {(t.newWords?.length ?? 0) > 0 && <NewWords t={t} lang={lang} known={known} onPick={(tok, sn) => setPop({ tok, s: sn })} />}
 
       <section className="card reader" dir={LANG[lang].dir}>
@@ -240,6 +244,32 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
 
       {pop && <WordPop lang={lang} tok={pop.tok} sentence={pop.s} onClose={() => setPop(null)} />}
     </>
+  );
+}
+
+/** A text split into words on this device (an imported part, a text pasted without Claude): Claude adds the meanings,
+    readings and a translation per line, only when I ask. */
+function Annotate({ t, lang }: { t: Text; lang: Lang }) {
+  const job = useJob(`annotate:${t.id}`, "Annotating was cut off (the app was closed or reloaded). Try again.");
+  const [done, setDone] = useState(0);
+  const go = () => job.start(async () => {
+    setDone(0);
+    const lines = t.sentences.map((x) => sentenceText(x));
+    const r = await (await import("../lib/claude")).annotate(lang, lines, setDone);
+    annotateText(t.id, r.sentences, r.titleTr);
+    showToast(`"${t.title}" is annotated`);
+  }, (msg) => `"${t.title}" wasn't annotated: ${msg}`);
+  return (
+    <section className="card annotate-card">
+      <p className="small">Split into words on this device: no meanings or translations yet.{hasClaude() ? " Claude can add the meanings, readings and a translation of each line." : " With a Claude key (Settings), Claude can add them."}</p>
+      {job.err && <p className="form-error" role="alert">{job.err}</p>}
+      {hasClaude() && (
+        <button type="button" className="btn primary sm" disabled={job.busy} onClick={go}>
+          <IconSparkle /> {job.busy ? `Annotating… ${done} of ${t.sentences.length}` : "Annotate with Claude"}
+        </button>
+      )}
+      {job.busy && <p className="muted small">Keep the app open until it's done.</p>}
+    </section>
   );
 }
 

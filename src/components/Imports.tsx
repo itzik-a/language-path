@@ -1,5 +1,6 @@
 /* Imported files in Read: the import button, "Best for me" (the parts nearest my aim), my files, and a file's page
-   (its parts in order or best first). Opening a part annotates it (Claude) and makes it a text. */
+   (its parts in order or best first). Opening a part makes it a text at once, split into words on the device (lemmas
+   from the frequency list); "Annotate with Claude" in the reader adds meanings, readings and translations. */
 import { useMemo, useRef, useState } from "react";
 import { aimDistance, estimate, type Estimate } from "../lib/estimate";
 import { knownSet } from "../lib/coverage";
@@ -42,9 +43,10 @@ function useOpened(lang: Lang): Map<string, Text> {
   return useMemo(() => new Map(live(s.texts).filter((t) => t.lang === lang && t.from).map((t) => [partKey(t.from!.src, t.from!.part), t])), [s.texts, lang]);
 }
 
-/** Open a part: its text if it has one, else annotate it (Claude; without Claude, split on the device) and make one. */
+/** Open a part: its text if it has one, else make one, split into words on the device (Claude only from the reader's
+    "Annotate with Claude"). */
 function useOpenPart(lang: Lang) {
-  const [busy, setBusy] = useState<{ key: string; done: number; total: number } | null>(null);
+  const [busy, setBusy] = useState<{ key: string } | null>(null);
   const open = async (src: Source, i: number) => {
     const key = partKey(src.id, i);
     const have = live(getState().texts).find((t) => t.from?.src === src.id && t.from.part === i);
@@ -52,19 +54,13 @@ function useOpenPart(lang: Lang) {
     if (busy) return;
     const part = src.parts[i];
     const from = location.hash;
-    setBusy({ key, done: 0, total: part.lines.length });
+    setBusy({ key });
     try {
-      let sentences: Text["sentences"], titleTr: string | undefined;
-      if (hasClaude()) {
-        const r = await (await import("../lib/claude")).annotate(lang, part.lines, (n) => setBusy({ key, done: n, total: part.lines.length }));
-        sentences = r.sentences; titleTr = r.titleTr;
-      } else {
-        const freq = await loadFreq(lang);
-        sentences = part.lines.map((l) => ({ tokens: roughTokens(lang, l, freq), tr: "" }));
-      }
+      const freq = await loadFreq(lang);
+      const sentences: Text["sentences"] = part.lines.map((l) => ({ tokens: roughTokens(lang, l, freq), tr: "" }));
       const t: Text = {
         id: `t_${Date.now().toString(36)}`, updatedAt: Date.now(), lang, title: part.title, source: "import", createdOn: today(),
-        sentences, from: { src: src.id, part: i, title: src.title }, ...(titleTr ? { titleTr } : {}),
+        sentences, from: { src: src.id, part: i, title: src.title },
       };
       addText(t);
       if (location.hash === from) go("read", t.id);
@@ -76,7 +72,7 @@ function useOpenPart(lang: Lang) {
 }
 
 function PartRow({ src, i, est, opened, busy, onOpen, showFile }: {
-  src: Source; i: number; est?: Estimate; opened?: Text; busy: { key: string; done: number; total: number } | null; onOpen: () => void; showFile?: boolean;
+  src: Source; i: number; est?: Estimate; opened?: Text; busy: { key: string } | null; onOpen: () => void; showFile?: boolean;
 }) {
   const p = src.parts[i];
   const mine = busy?.key === partKey(src.id, i);
@@ -90,7 +86,7 @@ function PartRow({ src, i, est, opened, busy, onOpen, showFile }: {
             {est ? ` · ≈${pct(est.pct)} known${est.unknown ? ` · ${est.unknown} new` : ""}` : ""}
             {opened ? (opened.readAt ? " · read" : " · opened") : ""}
           </span>
-          {mine ? <span className="small accent-text">Annotating… {busy!.done} of {busy!.total}</span>
+          {mine ? <span className="small accent-text">Opening…</span>
             : est && <span className="meter"><span style={{ width: pct(est.pct) }} /></span>}
         </span>
         {opened?.readAt ? <IconCheck className="chev" /> : <IconNext className="chev" />}
@@ -220,7 +216,7 @@ export function FilePage({ id, lang }: { id: string; lang: Lang }) {
       </ul>
 
       <div className="card end-row">
-        <span className="muted small">{hasClaude() ? "Opening a part has Claude add meanings, readings and a translation per line." : "Without Claude, parts are split into words on this device."}</span>
+        <span className="muted small">{hasClaude() ? "A part opens at once, split into words on this device; in it, Annotate with Claude adds meanings, readings and a translation per line." : "Parts are split into words on this device."}</span>
         <button type="button" className="btn ghost sm danger" onClick={() => void remove()}>Remove file</button>
       </div>
     </>
