@@ -197,6 +197,27 @@ const base: Screen[] = [
     if (!(await c.p.tapText("Known"))) c.fail("No Known filter");
     await sleep(400);
   } },
+  { id: "words-keys", name: "Words with the keyboard: / searches, ↓ and Enter open a word, → the next, Esc back (Mac)", hash: "#words", on: ["mac"], steps: async ({ p, fail }) => {
+    const hash = () => p.eval<string>(`location.hash`);
+    await p.key("4"); await sleep(200); // All
+    await p.key("/"); await sleep(100);
+    if (!(await p.eval<boolean>(`document.activeElement?.type === "search"`))) return fail("/ didn't go to the search");
+    await p.key("ArrowDown"); await p.key("ArrowDown"); await sleep(100);
+    if (!(await p.eval<boolean>(`document.activeElement === document.querySelectorAll(".word-list .word-row")[1]`))) return fail("↓ didn't move through the words");
+    await p.key("Enter"); await sleep(400);
+    const first = await hash();
+    if (!/^#words\/./.test(first)) return fail("Enter didn't open the word");
+    await p.key("ArrowRight"); await sleep(400);
+    if ((await hash()) === first) return fail("→ didn't go to the next word");
+    await p.key("ArrowLeft"); await sleep(400);
+    if ((await hash()) !== first) return fail("← didn't come back");
+    await p.key("Escape"); await sleep(400);
+    if ((await hash()) !== "#words") return fail("Esc didn't go back to the list");
+    await p.key("Enter"); await sleep(100); // nothing focused: nothing happens
+    await p.key("/"); await p.type("zzzz-none"); await sleep(200);
+    if (!(await p.eval<boolean>(`!!document.querySelector(".empty")`))) fail("The search didn't filter");
+    await p.key("Escape"); await sleep(200);
+  } },
   { id: "word", name: "A word's page", hash: (c) => (c.ids.word ? `#words/${enc(c.ids.word)}` : null), bottom: true, core: true },
   { id: "script", name: "Scripts & sounds", hash: "#script", bottom: true },
   { id: "script-set", name: "A script (letters)", hash: (c) => (c.ids.set ? `#script/${enc(c.ids.set)}` : null), bottom: true },

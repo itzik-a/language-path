@@ -1025,5 +1025,8 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
   }
   .grade, .option { position: relative; }
   .grade .key-hint, .option .key-hint { position: absolute; top: 5px; inset-inline-end: 6px; }
-  .chip .key-hint, .text-btn .key-hint { margin-inline-start: 6px; }
+  .chip .key-hint, .text-btn .key-hint, .seg .key-hint, .back .key-hint { margin-inline-start: 6px; }
 }
+
+/* a word's page: previous / next word in the list */
+.word-nav { gap: 4px; align-items: center; }
