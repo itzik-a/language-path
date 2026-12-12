@@ -5,7 +5,8 @@ import { Line, useDisplay } from "../components/Lx";
 import { PasteSheet } from "../components/PasteSheet";
 import { BestForMe, FilePage, ImportButton, MyFiles } from "../components/Imports";
 import { StorySheet } from "../components/StorySheet";
-import { Seg, useLocalState } from "../components/ui";
+import { Key, Seg, useLocalState } from "../components/ui";
+import { useKeys, type KeyHandler } from "../lib/keys";
 import { WordPop } from "../components/WordPop";
 import { check, foldAccents, likeness } from "../lib/check";
 import { coverage, isKnown, knownSet } from "../lib/coverage";
@@ -113,6 +114,8 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
   const stopRef = useRef<() => void>(() => {});
   useReadingTime(lang);
   useEffect(() => () => { stopSpeaking(); releaseMic(); }, []);
+  const onKey = useRef<KeyHandler>(() => {});
+  useKeys((e, typing) => onKey.current(e, typing));
 
   if (!t) return (<><a className="back" href={href("read")}><IconBack /> Read</a><div className="card"><p className="muted">This text was removed.</p></div></>);
   const c = coverage(lang, known, t.sentences);
@@ -166,6 +169,14 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
     return true;
   };
 
+  // Keys: Space plays / pauses; after a hidden line, 1 / 2 / 3 = Understood / Partly / Didn't.
+  onKey.current = (e, typing) => {
+    if (typing) return;
+    if (e.key === " ") { playAll(); return true; }
+    const how = ({ "1": 3, "2": 2, "3": 1 } as const)[e.key as "1" | "2" | "3"];
+    if (how && waiting >= 0) { answer(waiting, how); return true; }
+  };
+
   return (
     <>
       <a className="back" href={href("read")}><IconBack /> Read</a>
@@ -187,9 +198,9 @@ function Reader({ id, lang }: { id: string; lang: Lang }) {
                   <div className={`r-check${waiting === i ? " ask" : ""}`} dir="ltr">
                     <span className="small">{waiting === i ? "Did you understand it?" : playing === i ? "Listen…" : "Listen, then:"}</span>
                     <div className="chips">
-                      <button type="button" className="chip" onClick={() => answer(i, 3)}>Understood</button>
-                      <button type="button" className="chip" onClick={() => answer(i, 2)}>Partly</button>
-                      <button type="button" className="chip" onClick={() => answer(i, 1)}>Didn't</button>
+                      <button type="button" className="chip" onClick={() => answer(i, 3)}>Understood{waiting === i && <Key k="1" />}</button>
+                      <button type="button" className="chip" onClick={() => answer(i, 2)}>Partly{waiting === i && <Key k="2" />}</button>
+                      <button type="button" className="chip" onClick={() => answer(i, 1)}>Didn't{waiting === i && <Key k="3" />}</button>
                     </div>
                   </div>
                 ) : (

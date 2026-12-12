@@ -14,6 +14,8 @@ import { preview, Rating, type Grade } from "../lib/srs";
 import { sentenceText } from "../lib/tokens";
 import { sayWord } from "../lib/words";
 import { KanjiFacts, KanjiHear } from "../components/KanjiFacts";
+import { Key } from "../components/ui";
+import { finePointer, isGo, useKeys } from "../lib/keys";
 import { loadKanji, useKanji } from "../lib/kanji";
 import { grade, startNewKanji, startNewWords, undoGrade } from "../state/actions";
 import { stepAnswers } from "../state/build";
@@ -65,13 +67,18 @@ export function Review({ lang }: { lang: Lang; sub?: string }) {
     setAnswered((n) => Math.max(0, n - 1));
     setLast(null);
   };
+  useKeys((e, typing) => {
+    if (typing || (e.key !== "u" && e.key !== "U") || !last) return;
+    undo();
+    return true;
+  });
 
   return (
     <div className="review">
       <div className="review-top">
         <a className="icon-btn subtle" href={href("today")} aria-label="Close"><IconClose width={20} height={20} /></a>
         <span className="review-count" aria-live="polite">{card ? (left ? <><b>{left}</b> left{answered ? ` · ${answered} done` : ""}</> : <>Learning ahead{answered ? ` · ${answered} done` : ""}</>) : ""}</span>
-        {last ? <button type="button" className="btn ghost sm" onClick={undo}>Undo</button> : <span style={{ width: 44 }} />}
+        {last ? <button type="button" className="btn ghost sm" onClick={undo}>Undo <Key k="U" /></button> : <span style={{ width: 44 }} />}
       </div>
       {card ? (
         <CardView key={card.id + ":" + card.log.length} card={card} lang={lang} shown={shown} onShow={() => setShown(true)} onGrade={answer} />
@@ -129,6 +136,8 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
   useEffect(() => { if (byEar) audio(); }, []);
   useEffect(() => { if (shown && !byEar) audio(); }, [shown]);
 
+  const suggested: Grade | null = verdict === "right" ? Rating.Good : verdict === "almost" ? Rating.Hard : verdict === "wrong" ? Rating.Again : null;
+
   const reveal = () => {
     if (card.kind === "say" && typed.trim() && word) setVerdict(check(lang, typed, [word.lemma, word.reading ?? "", word.translit ?? ""]));
     if (card.kind === "speak" && typed.trim() && card.step) setVerdict(check(lang, typed, stepAnswers(card.step.step)));
@@ -139,21 +148,28 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
     onShow();
   };
 
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement && !shown) { if (e.key === "Enter") { e.preventDefault(); reveal(); } return; }
-      if (!shown && (e.key === " " || e.key === "Enter")) { e.preventDefault(); reveal(); return; }
-      const g = GRADES.find((x) => x.key === e.key);
-      if (shown && g) { e.preventDefault(); onGrade(g.g); }
-    };
-    window.addEventListener("keydown", on);
-    return () => window.removeEventListener("keydown", on);
+  // On the Mac the answer box takes the typing at once (on a phone that would pop up the keyboard unasked).
+  useEffect(() => { if (finePointer()) typeRef.current?.focus({ preventScroll: true }); }, []);
+
+  // Keys: Enter / Space shows the answer (Enter from the answer box too), then 1–4 grade and Enter / Space takes
+  // the suggested grade (Good when there is none); R plays it again; Esc leaves the answer box.
+  useKeys((e, typing) => {
+    if (typing) {
+      if (shown) return;
+      if (e.key === "Enter") { reveal(); return true; }
+      if (e.key === "Escape") { (e.target as HTMLElement).blur(); return true; }
+      return;
+    }
+    if (e.key === "r" || e.key === "R") { audio(); return true; }
+    if (!shown) { if (isGo(e)) { reveal(); return true; } return; }
+    const g = GRADES.find((x) => x.key === e.key);
+    if (g) { onGrade(g.g); return true; }
+    if (isGo(e)) { onGrade(suggested ?? Rating.Good); return true; }
   });
 
   if (card.kind === "kanji" && !kd) return <section className="card"><p className="muted">Loading the kanji…</p></section>;
   if (!word && !ch && !card.line && !card.step && !kx) return <section className="card"><p className="muted">This card's word was removed.</p><button type="button" className="btn" onClick={() => onGrade(Rating.Good)}>Skip</button></section>;
 
-  const suggested: Grade | null = verdict === "right" ? Rating.Good : verdict === "almost" ? Rating.Hard : verdict === "wrong" ? Rating.Again : null;
   const kindLabel = { recog: "What does it mean?", listen: "What do you hear?", say: "How do you say it?", cloze: "Which word is missing?", script: "How is it read?", hear: "Do you understand it?", speak: "Say it", kanji: "Its meaning and readings?" }[card.kind];
   const typing = card.kind === "say" || card.kind === "cloze" || card.kind === "speak";
   const kana = lang === "ja" && /[a-z]/i.test(typed) ? toKana(typed) : "";
@@ -212,12 +228,12 @@ function CardView({ card, lang, shown, onShow, onGrade }: { card: Card; lang: La
 
       <div className="flash-actions">
         {!shown ? (
-          <button type="button" className="btn primary big" onClick={reveal}>Show answer</button>
+          <button type="button" className="btn primary big" onClick={reveal}>Show answer <Key k="↵" /></button>
         ) : (
           <div className="grades">
-            {GRADES.map(({ g, label }) => (
+            {GRADES.map(({ g, label, key }) => (
               <button key={g} type="button" className={`grade g${g}${suggested === g ? " hint" : ""}`} onClick={() => onGrade(g)}>
-                <b>{label}</b><span>{interval(times[g])}</span>
+                <b>{label}</b><span>{interval(times[g])}</span><Key k={key} />
               </button>
             ))}
           </div>

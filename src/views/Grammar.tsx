@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FormTable, Rich } from "../components/FormTable";
 import { IconBack, IconNext, IconSparkle, IconSpeaker } from "../components/Icons";
 import { Line, Term, useDisplay } from "../components/Lx";
+import { Key } from "../components/ui";
 import { StorySheet } from "../components/StorySheet";
 import { WordPop } from "../components/WordPop";
 import { chapterById, formsHref, hasForms, isChapterId, useForms } from "../data/forms";
@@ -437,7 +438,7 @@ function DrillCard({ lang, item, n, of, showTopic, onNext }: { lang: Lang; item:
         <form className="type-box" onSubmit={(e) => { e.preventDefault(); check(); }}>
           <input ref={input} className="text-input" lang={LANG[lang].bcp} autoCapitalize="off" autoCorrect="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)}
             placeholder="Type the missing form" aria-label="Your answer" />
-          <button type="submit" className="btn primary">{typed.trim() ? "Check" : "Show me"}</button>
+          <button type="submit" className="btn primary">{typed.trim() ? "Check" : "Show me"} <Key k="↵" /></button>
           {TYPE_TIP[lang] && <span className="muted small">{TYPE_TIP[lang]}</span>}
         </form>
       ) : (
@@ -448,7 +449,7 @@ function DrillCard({ lang, item, n, of, showTopic, onNext }: { lang: Lang; item:
           {drill.why && <p className="small"><Rich text={drill.why} /></p>}
           {drill.alts.length > 0 && <p className="muted small">Also right: {drill.alts.join(", ")}</p>}
           <div className="btn-row">
-            <button type="button" className="btn primary" autoFocus onClick={next}>Next</button>
+            <button type="button" className="btn primary" autoFocus onClick={next}>Next <Key k="↵" /></button>
             <button type="button" className="icon-btn subtle" aria-label="Hear it again" onClick={() => void speak(filled(drill), lang)}><IconSpeaker /></button>
             {verdict !== "right" && typed.trim() && !counted && <button type="button" className="text-btn" onClick={countRight}>Count it as right</button>}
           </div>

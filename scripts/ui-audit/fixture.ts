@@ -127,6 +127,9 @@ export function fixtureState(now = Date.now()): AppState {
   const srs = { stability: 0, difficulty: 0, elapsed_days: 0, scheduled_days: 0, learning_steps: 0, reps: 0, lapses: 0, state: 0 as const, due: now };
   s.cards.push({ id: "c_kanji_雨", updatedAt: now, lang: "ja", kind: "kanji", kanji: "雨", srs, log: [], addedOn: today });
   s.cards.push({ id: "c_kanji_思", updatedAt: now, lang: "ja", kind: "kanji", kanji: "思", srs: { ...srs, state: 2, stability: 6, difficulty: 5, reps: 3, scheduled_days: 6, due: now + 4 * DAY, last_review: now - 2 * DAY }, log: [[now - 2 * DAY, 3]], addedOn: ymd(now - 9 * DAY) });
+  // and a "say" card due (a typed answer: the review's answer box), for a word being learnt
+  const sayWord = s.words.find((w) => w.lang === "ja" && w.status === "learning")!;
+  s.cards.push({ id: `c_${sayWord.id}_say`, updatedAt: now, lang: "ja", kind: "say", wordId: sayWord.id, srs: { ...srs, state: 2, stability: 8, difficulty: 5, reps: 4, scheduled_days: 8, due: now - DAY, last_review: now - 9 * DAY }, log: [[now - 9 * DAY, 3]], addedOn: ymd(now - 12 * DAY) });
   s.usage.push({ id: `u_${today.slice(0, 7)}_${DEVICE}`, updatedAt: now, month: today.slice(0, 7), device: DEVICE, calls: 42, usd: 1.37, last: now - 3600_000 });
   s.updatedAt = now;
   return s;

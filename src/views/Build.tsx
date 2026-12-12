@@ -4,10 +4,11 @@
 import { useEffect, useRef, useState } from "react";
 import { IconBack, IconMic, IconNext, IconPause, IconPlay, IconSparkle, IconSpeaker } from "../components/Icons";
 import { Term, useDisplay } from "../components/Lx";
-import { Seg, Switch, useLocalState } from "../components/ui";
+import { Key, Seg, Switch, useLocalState } from "../components/ui";
 import { topicById, topicsFor } from "../data/grammar";
 import { spokenMatch, type Spoken } from "../lib/check";
 import { keepAwake, useJob } from "../lib/jobs";
+import { isGo, useKeys } from "../lib/keys";
 import { LANG } from "../lib/langs";
 import { canListen, listen, type Listening } from "../lib/listen";
 import { hasClaude } from "../lib/prefs";
@@ -296,6 +297,27 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
     void play(0);
   };
 
+  // Keys: Enter / Space starts, shows the answer, takes it (Got it, or Not quite when the mic heard it wrong) and
+  // pauses hands-free; 1 / 2 = Got it / Not quite; S = say it into the mic; R = repeat.
+  useKeys((e, typing) => {
+    if (typing || !st || phase === "end") return;
+    const k = e.key.toLowerCase();
+    if (phase === "start") { if (isGo(e)) { void play(0); return true; } return; }
+    if (phase === "paused") { if (isGo(e)) { void play(pos); return true; } return; }
+    if (handsFree) { if (isGo(e)) { pause(); return true; } return; }
+    if (phase === "listening") { if (isGo(e)) { rec.current?.stop(); return true; } return; }
+    if (phase === "shown") {
+      if (k === "1") { advance(pos, true); return true; }
+      if (k === "2") { advance(pos, false); return true; }
+      if (isGo(e)) { advance(pos, !(verdict && verdict !== "right")); return true; }
+      if (k === "r") { void speak(spokenAnswer(lang, st), lang); return true; }
+      return;
+    }
+    if (isGo(e)) { cancel(); void show(pos); return true; }
+    if (k === "s" && canListen()) { sayIt(); return true; }
+    if (k === "r") { void play(pos); return true; }
+  });
+
   const head = (
     <div className="page-head">
       <span className="eyebrow">{LANG[lang].name} · build-up session {b.n}</span>
@@ -346,7 +368,7 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
         {phase === "start" ? (
           <div className="build-start">
             <p>{b.at ? `Carry on from step ${b.at + 1}.` : "Find a quiet moment where you can talk out loud."} Each step: listen to the English, <b>say it out loud</b> in {LANG[lang].name}, then hear the answer.</p>
-            <button type="button" className="btn primary big" onClick={() => void play(0)}><IconPlay /> {b.at ? "Go on" : "Start"}</button>
+            <button type="button" className="btn primary big" onClick={() => void play(0)}><IconPlay /> {b.at ? "Go on" : "Start"} <Key k="↵" /></button>
           </div>
         ) : (
           <>
@@ -380,25 +402,25 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
         {phase !== "start" && (
           <div className="build-actions">
             {phase === "paused" ? (
-              <button type="button" className="btn primary" onClick={() => void play(pos)}><IconPlay /> Go on</button>
+              <button type="button" className="btn primary" onClick={() => void play(pos)}><IconPlay /> Go on <Key k="↵" /></button>
             ) : handsFree ? (
-              <button type="button" className="btn" onClick={pause}><IconPause /> Pause</button>
+              <button type="button" className="btn" onClick={pause}><IconPause /> Pause <Key k="↵" /></button>
             ) : shown ? (
               <>
-                <button type="button" className={`btn${verdict === "right" ? " primary" : ""}`} onClick={() => advance(pos, true)}>Got it</button>
-                <button type="button" className={`btn${verdict && verdict !== "right" ? " primary" : ""}`} onClick={() => advance(pos, false)}>Not quite</button>
+                <button type="button" className={`btn${verdict === "right" ? " primary" : ""}`} onClick={() => advance(pos, true)}>Got it <Key k="1" /></button>
+                <button type="button" className={`btn${verdict && verdict !== "right" ? " primary" : ""}`} onClick={() => advance(pos, false)}>Not quite <Key k="2" /></button>
               </>
             ) : (
               <>
-                <button type="button" className="btn primary" disabled={phase === "listening"} onClick={() => { cancel(); void show(pos); }}>Show answer</button>
+                <button type="button" className="btn primary" disabled={phase === "listening"} onClick={() => { cancel(); void show(pos); }}>Show answer <Key k="↵" /></button>
                 {canListen() && (
                   <button type="button" className={`btn${phase === "listening" ? " on" : ""}`} onClick={() => (phase === "listening" ? rec.current?.stop() : sayIt())}>
-                    <IconMic /> {phase === "listening" ? "Done" : "Say it"}
+                    <IconMic /> {phase === "listening" ? <>Done <Key k="↵" /></> : <>Say it <Key k="S" /></>}
                   </button>
                 )}
               </>
             )}
-            {phase !== "paused" && <button type="button" className="text-btn" onClick={() => void play(pos)}>Repeat</button>}
+            {phase !== "paused" && <button type="button" className="text-btn" onClick={() => void play(pos)}>Repeat <Key k="R" /></button>}
           </div>
         )}
       </section>

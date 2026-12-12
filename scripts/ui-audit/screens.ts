@@ -86,6 +86,35 @@ const base: Screen[] = [
     }
     if (!(await c.p.eval<boolean>(`!!document.querySelector(".review-done")`))) c.fail("Didn't get to the end of the reviews");
   } },
+  { id: "review-keys", name: "Review with the keyboard: Enter shows, 1–4 grade, the answer box has the cursor (Mac)", hash: "#review", on: ["mac"], steps: async ({ p, fail }) => {
+    const state = () => p.eval<string>(`(() => {
+      const i = document.querySelector(".flash .type-box input");
+      if (i) return document.activeElement === i ? "typing" : "typing-unfocused";
+      return document.querySelector(".flash .grades") ? "shown" : document.querySelector(".flash") ? "front" : "none";
+    })()`);
+    const count = () => p.eval<string>(`document.querySelector(".review-count")?.textContent ?? ""`);
+    for (let k = 0; k < 25; k++) {
+      const st = await state();
+      if (st === "typing-unfocused") return fail("A typing card's answer box doesn't have the cursor");
+      if (st === "none") return fail("No typing card came up");
+      if (st === "front") {
+        await p.key("Enter"); await sleep(200);
+        if ((await state()) !== "shown") return fail("Enter didn't show the answer");
+        const before = await count();
+        await p.key("3"); await sleep(250);
+        if ((await count()) === before) return fail("3 didn't grade the card");
+        continue;
+      }
+      if (st === "typing") {
+        await p.type("x"); await p.key("Enter"); await sleep(250);
+        if ((await state()) !== "shown") return fail("Enter in the answer box didn't show the answer");
+        if (!(await p.eval<boolean>(`!!document.querySelector(".flash .verdict")`))) fail("No verdict for the typed answer");
+        return; // the screenshot: a typed answer checked, the grades with their keys
+      }
+      return fail(`Unexpected state: ${st}`);
+    }
+    fail("No typing card in 25 cards");
+  } },
 
   // ── Read ──
   { id: "read", name: "Read: the library", hash: "#read", bottom: true, core: true },
@@ -129,6 +158,18 @@ const base: Screen[] = [
     if (!(await c.p.tapText("Show answer"))) { await sleep(1500); await c.p.tapText("Show answer"); }
     await sleep(600);
   } },
+  { id: "build-keys", name: "A build-up session with the keyboard: Enter starts and shows, 2 = Not quite (Mac)", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), on: ["mac"], steps: async ({ p, fail }) => {
+    const label = () => p.eval<string>(`document.querySelector(".build-step .eyebrow")?.textContent ?? ""`);
+    await p.key("Enter"); await sleep(800);
+    if (!(await p.eval<boolean>(`!!document.querySelector(".build-en")`))) return fail("Enter didn't start the session");
+    await p.key("Enter"); await sleep(600);
+    if (!(await p.eval<boolean>(`!!document.querySelector(".build-answer")`))) return fail("Enter didn't show the answer");
+    const before = await label();
+    await p.key("2"); await sleep(800);
+    if ((await label()) === before) return fail("2 didn't go on");
+    await p.key("Enter"); await sleep(600);
+    if (!(await p.eval<boolean>(`!!document.querySelector(".build-answer")`))) fail("Enter didn't show the next answer");
+  } },
 
   // ── Words, scripts, grammar ──
   { id: "words", name: "Words", hash: "#words", bottom: true, core: true },
@@ -171,6 +212,13 @@ const base: Screen[] = [
   } },
   { id: "sounds", name: "Sounds (Polish)", lang: "pl", hash: "#script/sounds", bottom: true },
   { id: "pairs", name: "Minimal pairs", hash: "#script/pairs", bottom: true },
+  { id: "pairs-keys", name: "Minimal pairs with the keyboard: 1 picks, Enter goes on (Mac)", hash: "#script/pairs", on: ["mac"], steps: async ({ p, fail }) => {
+    await p.key("1"); await sleep(300);
+    if (!(await p.eval<boolean>(`!!document.querySelector(".quiz-after")`))) return fail("1 didn't pick");
+    await p.key("Enter"); await sleep(300);
+    if (await p.eval<boolean>(`!!document.querySelector(".quiz-after")`)) return fail("Enter didn't go on");
+    await p.key("2"); await sleep(300);
+  } },
   { id: "grammar", name: "Grammar: topics", hash: "#grammar", bottom: true, core: true },
   { id: "topic", name: "A grammar lesson", hash: (c) => (c.ids.topic ? `#grammar/${enc(c.ids.topic)}` : null), bottom: true, core: true },
   { id: "topic-empty", name: "A grammar topic without its lesson", hash: (c) => (c.ids.topicNoLesson ? `#grammar/${enc(c.ids.topicNoLesson)}` : null) },

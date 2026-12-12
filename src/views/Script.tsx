@@ -4,6 +4,8 @@ import { useState } from "react";
 import { IconBack, IconCheck, IconNext, IconSpeaker } from "../components/Icons";
 import { Term, useDisplay } from "../components/Lx";
 import { letterForms, PAIRS, SOUNDS, setsFor, SCRIPT_SETS, type ScriptChar, type ScriptSet } from "../data/scripts";
+import { Key } from "../components/ui";
+import { isGo, useKeys } from "../lib/keys";
 import { LANG } from "../lib/langs";
 import { href } from "../lib/route";
 import { speak } from "../lib/speech";
@@ -223,6 +225,14 @@ function Quiz({ lang, pool, all, onDone }: { lang: Lang; pool: ScriptChar[]; all
     setN(n + 1); setQ(nq); setPicked(null);
     if (nq.mode === "hear") void speak(nq.c.say, lang);
   };
+  // Keys: 1–4 pick an answer, Enter / Space goes on, R plays the sound again.
+  useKeys((e, typing) => {
+    if (typing || n >= ROUNDS) return;
+    const o = q.options[Number(e.key) - 1];
+    if (!picked && o) { answer(o); return true; }
+    if (picked && isGo(e)) { next(); return true; }
+    if (e.key.toLowerCase() === "r") { void speak(q.c.say, lang); return true; }
+  });
 
   if (n >= ROUNDS) {
     return (
@@ -266,11 +276,11 @@ function Quiz({ lang, pool, all, onDone }: { lang: Lang; pool: ScriptChar[]; all
           </>
         )}
         <div className="options">
-          {q.options.map((o) => {
+          {q.options.map((o, oi) => {
             const st = picked ? (o.id === q.c.id ? "right" : o.id === picked ? "wrong" : "") : "";
             return (
               <button key={o.id} type="button" className={`option ${st}`} onClick={() => answer(o)} disabled={!!picked && !st}>
-                {q.mode === "see" ? <span>{o.sound}</span> : <span className={`lx-${lang}`} lang={LANG[lang].bcp}>{o.char}</span>}
+                {q.mode === "see" ? <span>{o.sound}</span> : <span className={`lx-${lang}`} lang={LANG[lang].bcp}>{o.char}</span>}{!picked && <Key k={String(oi + 1)} />}
               </button>
             );
           })}
@@ -278,7 +288,7 @@ function Quiz({ lang, pool, all, onDone }: { lang: Lang; pool: ScriptChar[]; all
         {picked && (
           <div className="quiz-after">
             <span>{q.c.char} = <b>{q.c.sound}</b>{q.c.info ? ` · ${q.c.info}` : ""}</span>
-            <button type="button" className="btn primary" autoFocus onClick={next}>{n + 1 >= ROUNDS ? "Finish" : "Next"}</button>
+            <button type="button" className="btn primary" autoFocus onClick={next}>{n + 1 >= ROUNDS ? "Finish" : "Next"} <Key k="↵" /></button>
           </div>
         )}
       </section>
@@ -337,6 +347,13 @@ function PairsPage({ lang }: { lang: Lang }) {
     setI(ni); setWhich(nw); setPicked(null);
     void speak(pairs[ni][nw][0], lang, { rate: 0.85 });
   };
+  // Keys: 1 / 2 pick, Enter / Space goes on, R plays it again.
+  useKeys((e, typing) => {
+    if (typing) return;
+    if (!picked && (e.key === "1" || e.key === "2")) { pick(e.key === "1" ? "a" : "b"); return true; }
+    if (picked && isGo(e)) { next(); return true; }
+    if (e.key.toLowerCase() === "r") { play(); return true; }
+  });
   return (
     <>
       <Back />
@@ -355,6 +372,7 @@ function PairsPage({ lang }: { lang: Lang }) {
               <button key={k} type="button" className={`option ${st}`} onClick={() => pick(k)}>
                 <Term lang={lang} text={p[k][0]} d={{ ...d, harakat: true }} className="option-term" />
                 <span className="muted small">{p[k][1]}</span>
+                {!picked && <Key k={k === "a" ? "1" : "2"} />}
               </button>
             );
           })}
@@ -362,7 +380,7 @@ function PairsPage({ lang }: { lang: Lang }) {
         {picked && (
           <div className="quiz-after">
             <span>{picked === which ? "Right." : "Not quite."} Compare: <button type="button" className="text-btn" onClick={() => play("a")}>{p.a[1]}</button> · <button type="button" className="text-btn" onClick={() => play("b")}>{p.b[1]}</button></span>
-            <button type="button" className="btn primary" onClick={next}>Next</button>
+            <button type="button" className="btn primary" onClick={next}>Next <Key k="↵" /></button>
           </div>
         )}
       </section>

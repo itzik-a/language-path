@@ -114,3 +114,8 @@ export function Sheet({ title, onClose, children, actions, wide }: { title: stri
 
 /** Close the sheet this element is in (lets the dialog's own close animation and onClose run). */
 export const closeSheet = (el: HTMLElement | null) => el?.closest("dialog")?.close();
+
+/** A keyboard shortcut shown on a control: only with a mouse or trackpad (CSS), never read out. */
+export function Key({ k }: { k: string }) {
+  return <kbd className="key-hint" aria-hidden="true">{k}</kbd>;
+}
