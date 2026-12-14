@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import type { Lang } from "../types";
 import { LANG, stripStress } from "./langs";
-import { CLOUD_FIRST, listVoices, synth } from "./cloudTts";
+import { CLOUD_FIRST, listEnglishVoices, listVoices, synth, type Voiced } from "./cloudTts";
 import { getPrefs, setPrefs } from "./prefs";
 
 export const canSpeak = () => typeof speechSynthesis !== "undefined";
@@ -56,6 +56,7 @@ export function cloudVoiceFor(lang: Lang): string | undefined {
 
 /** After a key is added: the languages without a natural device voice get Google's best one, unless I chose already. */
 export async function pickCloudDefaults(key: string) {
+  void englishCloudVoice();
   for (const lang of CLOUD_FIRST) {
     if (getPrefs().cloudVoice[lang] !== undefined) continue;
     const best = (await listVoices(lang, key).catch(() => []))[0];
@@ -75,8 +76,29 @@ if (typeof document !== "undefined" && typeof Audio !== "undefined") {
 
 const spoken = (text: string, lang: Lang) => (lang === "ru" ? stripStress(text) : text);
 
-function sayCloud(text: string, lang: Lang, voice: string, mine: number, rate: number): Promise<boolean> {
-  return synth(spoken(text, lang), lang, voice, getPrefs().googleKey!).then((mp3) => new Promise<boolean>((resolve) => {
+/** The Google voice for English, if any: the one chosen, else (with a key) Google's best, remembered. */
+export async function englishCloudVoice(): Promise<string | undefined> {
+  const p = getPrefs();
+  if (!p.googleKey) return undefined;
+  if (p.englishVoice !== undefined) return p.englishVoice || undefined;
+  const best = await listEnglishVoices(p.googleKey).then((v) => v[0]?.name, () => undefined);
+  if (best && getPrefs().englishVoice === undefined) setPrefs({ englishVoice: best });
+  return best;
+}
+
+/** Fetch Google clips ahead (into the clip cache), so a run of short pieces plays without gaps. Never throws. */
+export async function prefetchSpeech(items: { text: string; lang: Voiced }[]) {
+  const key = getPrefs().googleKey;
+  if (!key) return;
+  const en = items.some((x) => x.lang === "en") ? await englishCloudVoice() : undefined;
+  for (const { text, lang } of items) {
+    const voice = lang === "en" ? en : cloudVoiceFor(lang);
+    if (voice && text.trim()) void synth(lang === "en" ? text : spoken(text, lang), lang, voice, key).catch(() => {});
+  }
+}
+
+function sayCloud(text: string, lang: Voiced, voice: string, mine: number, rate: number, fallback: () => Promise<boolean>): Promise<boolean> {
+  return synth(lang === "en" ? text : spoken(text, lang), lang, voice, getPrefs().googleKey!).then((mp3) => new Promise<boolean>((resolve) => {
     if (mine !== session) return resolve(false);
     const a = getAudio();
     const url = URL.createObjectURL(new Blob([mp3], { type: "audio/mpeg" }));
@@ -95,9 +117,9 @@ function sayCloud(text: string, lang: Lang, voice: string, mine: number, rate: n
       // refused (no tap yet on iOS) or unplayable: the device voice instead
       if (done) return;
       done = true; a.onended = a.onerror = a.onpause = null; URL.revokeObjectURL(url);
-      resolve(mine === session ? sayDevice(text, lang, mine, rate) : false);
+      resolve(mine === session ? fallback() : false);
     });
-  }), () => (mine === session ? sayDevice(text, lang, mine, rate) : false));
+  }), () => (mine === session ? fallback() : false));
 }
 
 // ── speaking ──────────────────────────────────────────────────
@@ -118,7 +140,7 @@ export function speak(text: string, lang: Lang, opts: { rate?: number } = {}): P
 function say(text: string, lang: Lang, mine: number, rate?: number): Promise<boolean> {
   const r = rate ?? getPrefs().rate[lang] ?? 1;
   const voice = cloudVoiceFor(lang);
-  return voice ? sayCloud(text, lang, voice, mine, r) : sayDevice(text, lang, mine, r);
+  return voice ? sayCloud(text, lang, voice, mine, r, () => sayDevice(text, lang, mine, r)) : sayDevice(text, lang, mine, r);
 }
 
 function sayDevice(text: string, lang: Lang, mine: number, rate: number): Promise<boolean> {
@@ -150,12 +172,21 @@ export function englishVoice(): SpeechSynthesisVoice | undefined {
   return allVoices().filter((v) => v.lang.toLowerCase().startsWith("en")).sort((a, b) => score(b) - score(a))[0];
 }
 
-/** Speak English (always the device's voice). Resolves when it ends (or is stopped: then `false`). */
-export function speakEnglish(text: string, opts: { rate?: number } = {}): Promise<boolean> {
-  if (!text.trim() || !canSpeak()) return Promise.resolve(false);
+/** Speak English: the Google English voice when there is one (Settings → Voice), else the device's best.
+    Resolves when it ends (or is stopped: then `false`). */
+export async function speakEnglish(text: string, opts: { rate?: number } = {}): Promise<boolean> {
+  if (!text.trim()) return false;
   stopSpeaking();
-  const v = englishVoice();
-  return utter(text, v?.lang.replace("_", "-") || "en-US", v, session, opts.rate ?? 1);
+  const mine = session;
+  const rate = opts.rate ?? 1;
+  const device = () => {
+    if (!canSpeak()) return Promise.resolve(false);
+    const v = englishVoice();
+    return utter(text, v?.lang.replace("_", "-") || "en-US", v, mine, rate);
+  };
+  const cloud = await englishCloudVoice();
+  if (mine !== session) return false;
+  return cloud ? sayCloud(text, "en", cloud, mine, rate, device) : device();
 }
 
 /** Speak several lines in order; onLine(i) before each, onLine(-1) at the end. Returns a stop function.

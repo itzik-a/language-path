@@ -17,6 +17,8 @@ export interface Prefs {
   googleKey?: string;
   /** Google voice name per language; "" = use the device's voice; absent = not chosen yet */
   cloudVoice: Partial<Record<Lang, string>>;
+  /** Google voice for English (the build-up teacher, Talk's "Better:"); "" = the device's; absent = Google's best when a key is saved */
+  englishVoice?: string;
   model: Model;
   /** reader: show the translation under each line */
   showTr: boolean;
@@ -35,6 +37,7 @@ function load(): Prefs {
     claudeKey: x.claudeKey,
     googleKey: x.googleKey,
     cloudVoice: x.cloudVoice ?? {},
+    englishVoice: x.englishVoice,
     model: x.model ?? "claude-opus-5-5",
     showTr: x.showTr ?? false,
   };

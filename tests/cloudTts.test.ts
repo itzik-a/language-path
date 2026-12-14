@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cloudLang, listVoices, rankVoices, setFetchForTests, synth } from "../src/lib/cloudTts";
+import { cloudLang, listEnglishVoices, listVoices, rankVoices, setFetchForTests, synth } from "../src/lib/cloudTts";
 
 const RAW = [
   { name: "el-GR-Standard-B", languageCodes: ["el-GR"], ssmlGender: "FEMALE" },
@@ -39,6 +39,20 @@ describe("Google voices", () => {
     });
     await synth("Καλημέρα!", "el", "el-GR-Chirp3-HD-Leda", "K123");
     expect(calls).toHaveLength(2);
+  });
+  it("lists English voices (US, then UK, best first) and speaks English in the voice's own locale", async () => {
+    const calls: { url: string; body?: string }[] = [];
+    setFetchForTests((async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body as string | undefined });
+      const data = url.includes("en-GB") ? { voices: [{ name: "en-GB-Chirp3-HD-Kore", languageCodes: ["en-GB"], ssmlGender: "FEMALE" }, { name: "en-GB-Standard-A", languageCodes: ["en-GB"] }] }
+        : url.includes("/voices") ? { voices: RAW } : { audioContent: btoa("ID3en") };
+      return new Response(JSON.stringify(data), { status: 200 });
+    }) as typeof fetch);
+    const v = await listEnglishVoices("K9");
+    expect(v.map((x) => x.name)).toEqual(["en-US-Chirp3-HD-Leda", "en-GB-Chirp3-HD-Kore", "en-GB-Standard-A"]);
+    expect(v[1].label).toBe("Kore · Chirp 3 HD, female (UK)");
+    await synth("The word for 'and' is", "en", "en-GB-Chirp3-HD-Kore", "K9");
+    expect(JSON.parse(calls.at(-1)!.body!).voice).toEqual({ languageCode: "en-GB", name: "en-GB-Chirp3-HD-Kore" });
   });
   it("passes Google's error message on", async () => {
     setFetchForTests((async () => new Response(JSON.stringify({ error: { message: "API key not valid." } }), { status: 400 })) as unknown as typeof fetch);

@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { LANG } from "../lib/langs";
 import { setPrefs, usePrefs } from "../lib/prefs";
-import { listVoices, type CloudVoice } from "../lib/cloudTts";
-import { canSpeak, speak, useVoices } from "../lib/speech";
+import { listEnglishVoices, listVoices, type CloudVoice } from "../lib/cloudTts";
+import { canSpeak, speak, speakEnglish, useVoices } from "../lib/speech";
 import { setLangSettings } from "../state/actions";
 import { useAppState } from "../state/store";
 import type { Lang } from "../types";
@@ -93,6 +93,24 @@ function LangSection({ lang }: { lang: Lang }) {
   );
 }
 
+/** The English voice (the build-up teacher, Talk's "Better:"): Google's best unless I pick another or the device's. */
+function EnglishVoice({ googleKey, chosen }: { googleKey: string; chosen?: string }) {
+  const [list, setList] = useState<CloudVoice[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    listEnglishVoices(googleKey).then((v) => { if (live) setList(v); }, () => { if (live) setList([]); });
+    return () => { live = false; };
+  }, [googleKey]);
+  const value = chosen ?? list?.[0]?.name ?? "";
+  return (
+    <div className="voice-row">
+      <Select label="English voice (build-up teacher)" value={value} onChange={(v) => setPrefs({ englishVoice: v })}
+        options={[{ id: "", label: "Off: the device's voice" }, ...(list ?? (value ? [{ name: value, label: value }] : [])).map((v) => ({ id: v.name, label: v.label }))]} />
+      <button type="button" className="icon-btn" aria-label="Play an English sample" onClick={() => void speakEnglish("Let's start with a word you nearly know. Say it after me.")}><IconSpeaker /></button>
+    </div>
+  );
+}
+
 function VoiceSection({ lang }: { lang: Lang }) {
   const prefs = usePrefs();
   const voices = useVoices(lang);
@@ -120,6 +138,7 @@ function VoiceSection({ lang }: { lang: Lang }) {
           {cloudErr ? <p className="small">Google voices: {cloudErr}</p>
             : !cloud ? <p className="muted small">Loading Google voices…</p>
             : <p className="muted small">Most natural first (Chirp 3 HD). Needs a connection; without one the device's voice reads instead.</p>}
+          <EnglishVoice googleKey={prefs.googleKey} chosen={prefs.englishVoice} />
         </>
       )}
       {!canSpeak() ? <p className="muted small">This browser can't speak with its own voices.</p>

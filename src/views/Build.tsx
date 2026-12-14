@@ -14,7 +14,8 @@ import { LANG } from "../lib/langs";
 import { canListen, listen, type Listening } from "../lib/listen";
 import { hasClaude } from "../lib/prefs";
 import { go, href } from "../lib/route";
-import { speak, speakEnglish, stopSpeaking } from "../lib/speech";
+import type { Voiced } from "../lib/cloudTts";
+import { prefetchSpeech, speak, speakEnglish, stopSpeaking } from "../lib/speech";
 import { showToast } from "../lib/toast";
 import {
   buildsOf, currentBuild, hasBuild, missStep, nextBuildN, noteParts, removeBuild, restartBuild, saveBuild, setBuildAt, stepAnswers, thinkSeconds,
@@ -151,6 +152,12 @@ type Pace = "short" | "normal" | "long";
 const spokenAnswer = (lang: Lang, st: BuildStep) => (lang === "ja" && st.reading ? st.reading : st.answer);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Everything a step says, in order (to fetch Google clips ahead: a note is many short pieces). */
+const stepSpeech = (lang: Lang, st: BuildStep): { text: string; lang: Voiced }[] => [
+  ...noteParts(lang, st.note).flatMap((p): { text: string; lang: Voiced }[] => (p.kind === "en" && /\p{L}/u.test(p.text) ? [{ text: p.text, lang: "en" }] : p.kind === "x" ? [{ text: partSpoken(lang, p), lang }] : [])),
+  { text: st.en, lang: "en" }, { text: spokenAnswer(lang, st), lang },
+];
+
 /** Say a note: the English in the English voice, the language's words in its own voice, Hebrew left out.
     Resolves with how many of the language's words it said (hands-free leaves time to say them after it). */
 async function sayNote(lang: Lang, note: string, alive: () => boolean): Promise<number> {
@@ -234,6 +241,8 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
     if (!step) return;
     setPos(k); setHeard(""); setVerdict(null);
     if (!stepStart.current) stepStart.current = Date.now();
+    const after = b.steps[o[k + 1]];
+    void prefetchSpeech([...stepSpeech(lang, step), ...(after ? stepSpeech(lang, after) : [])]);
     if (withNote && step.note && o.indexOf(o[k]) === k) {
       setPhase("teach");
       const words = await sayNote(lang, step.note, () => mine === run.current);
