@@ -3,6 +3,7 @@
 import { autoTranslit, wordKey } from "../lib/langs";
 import { sentence } from "../lib/tokens";
 import { LANGS, type AppState, type Lang, type LangSettings, type Settings, type Word } from "../types";
+import { SEED_BUILDS } from "./builds";
 import { STARTER } from "./starter";
 import { starterTexts } from "./stories";
 
@@ -46,7 +47,7 @@ export const seedState = (): AppState => ({
   days: [],
   lessons: [],
   gcards: [],
-  builds: [],
+  builds: structuredClone(SEED_BUILDS),
   usage: [],
   settings: defaultSettings(),
   updatedAt: 0,

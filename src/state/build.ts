@@ -57,6 +57,8 @@ export function missStep(id: string, i: number): boolean {
     const cid = speakCardId(id, i);
     const old = s.cards.find((c) => c.id === cid);
     if (old) {
+      // a card left from an earlier session with this id (removed, then written again) takes the new sentence
+      if (old.step?.step.answer !== step.answer) { old.step = { step, buildId: id, i }; old.updatedAt = now; }
       if (old.deletedAt || old.suspended) { delete old.deletedAt; delete old.suspended; old.updatedAt = now; added = true; }
       return;
     }

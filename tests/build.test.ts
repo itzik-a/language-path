@@ -11,6 +11,8 @@ import {
   buildId, buildsForTopic, buildsOf, currentBuild, hasBuild, missStep, nextBuildN, noteParts, notePlain, pieceParts, saveBuild, setBuildAt, speakCardId, thinkSeconds,
 } from "../src/state/build";
 import { defaults, getState, normalize, replaceState } from "../src/state/store";
+import { SEED_BUILDS, seedBuilds } from "../src/data/builds";
+import { stripHarakat } from "../src/lib/langs";
 import type { BuildStep } from "../src/types";
 
 const step = (en: string, answer: string, extra: Partial<BuildStep> = {}): BuildStep => ({ note: "", en, answer, alts: [], ...extra });
@@ -53,7 +55,7 @@ describe("build-up sessions", () => {
     const c = getState().cards.find((x) => x.id === speakCardId(id, 0))!;
     expect(c.kind).toBe("speak");
     expect(c.step!.step.answer).toBe("θέλω 0");
-    expect(getState().builds[0].missed).toEqual([0]);
+    expect(getState().builds.find((b) => b.id === id)!.missed).toEqual([0]);
     for (let i = 1; i < SPEAK_NEW_PER_DAY + 3; i++) missStep(id, i);
     expect(queue(getState(), "pl").fresh.filter((x) => x.kind === "speak")).toHaveLength(SPEAK_NEW_PER_DAY);
     for (const x of getState().cards.filter((y) => y.kind === "speak").slice(0, SPEAK_NEW_PER_DAY)) grade(x.id, Rating.Good);
@@ -63,7 +65,7 @@ describe("build-up sessions", () => {
   it("syncs sessions per item and loads older copies without them", () => {
     const old = { ...defaults() } as Record<string, unknown>;
     delete old.builds;
-    expect(normalize(old).builds).toEqual([]);
+    expect(normalize(old).builds.map((b) => b.id)).toEqual(SEED_BUILDS.map((b) => b.id)); // only the shipped ones
     const a = { ...defaults(), builds: [{ id: "b_el_1", updatedAt: 5, lang: "el" as const, n: 1, ...body(), at: 2, missed: [], model: "m", writtenOn: "2026-12-02" }] };
     const b = { ...defaults(), builds: [{ ...a.builds[0], updatedAt: 9, at: 1 }] };
     expect(merge(a, b).builds[0].at).toBe(1);
@@ -155,5 +157,53 @@ describe("notes and pieces", () => {
     expect(pieceParts("أَنْتِ = you (to a woman)")).toEqual({ target: "أَنْتِ", en: "you (to a woman)" });
     expect(pieceParts("بَيْتٌ كَبِيرٌ = a big house: x = y")).toEqual({ target: "بَيْتٌ كَبِيرٌ", en: "a big house: x = y" });
     expect(pieceParts("no word for 'is'")).toEqual({ target: "", en: "no word for 'is'" });
+  });
+});
+
+describe("sessions that come with the app", () => {
+  const ar1 = SEED_BUILDS.find((b) => b.id === "b_ar_1")!;
+  const removed = { ...ar1, seeded: undefined, title: "Claude's old one", updatedAt: Date.UTC(2026, 11, 14, 9), deletedAt: Date.UTC(2026, 11, 14, 9) };
+
+  it("take the place of a removed Claude session, and win the merge with a device that still has it", () => {
+    const got = seedBuilds([removed]);
+    expect(got).toHaveLength(1);
+    expect(got[0].title).toBe(ar1.title);
+    expect(got[0].deletedAt).toBeUndefined();
+    expect(merge({ ...defaults(), builds: [removed] }, { ...defaults(), builds: got }).builds[0].title).toBe(ar1.title);
+  });
+
+  it("leave a live session alone, and stay removed once I remove them", () => {
+    const live = { ...removed, deletedAt: undefined };
+    expect(seedBuilds([live])[0].title).toBe("Claude's old one");
+    const gone = { ...ar1, deletedAt: Date.now(), updatedAt: Date.now() };
+    expect(seedBuilds([gone])[0].deletedAt).toBe(gone.deletedAt);
+    const going = { ...ar1, at: 12, updatedAt: Date.now() };
+    expect(seedBuilds([going])[0].at).toBe(12);
+  });
+
+  it("are well formed: teach every new piece in a note, readings everywhere, Arabic fully vowelled", () => {
+    for (const b of SEED_BUILDS) {
+      expect(b.steps.length).toBeGreaterThanOrEqual(45);
+      expect(b.steps.length).toBeLessThanOrEqual(60);
+      for (const st of b.steps) {
+        expect(st.en && st.answer && st.reading).toBeTruthy();
+        if (st.fresh) expect(st.note).not.toBe("");
+        if (b.lang === "ar") {
+          // every letter carries a vowel mark, sukun, shadda or tanwin, except long vowels and the silent alif of al-
+          for (const w of st.answer.split(/[\s،؟.]+/).filter(Boolean)) expect(w, st.answer).not.toBe(stripHarakat(w));
+        }
+      }
+      expect(b.topics.every((t) => topicsFor(b.lang).some((x) => x.id === t))).toBe(true);
+    }
+  });
+
+  it("never ask for an Arabic word that no note has said yet", () => {
+    // a word counts as taught once a note has said it (al- and wa- may be put on by the learner)
+    const bare = (w: string) => stripHarakat(w).replace(/^و(?=ال|[^ا])/, "").replace(/^ال/, "");
+    const heard = new Set<string>();
+    for (const st of ar1.steps) {
+      for (const p of noteParts("ar", st.note)) if (p.kind === "x") p.text.split(/[\s،؟.]+/).filter(Boolean).forEach((w) => heard.add(bare(w)));
+      for (const w of st.answer.split(/[\s،؟.]+/).filter(Boolean)) expect(heard.has(bare(w)) || heard.has(bare(w).replace(/ة$/, "")), `${st.en}: ${w}`).toBe(true);
+    }
   });
 });

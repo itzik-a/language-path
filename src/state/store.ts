@@ -3,6 +3,7 @@
    normalize() so older saved copies still load. */
 import { openDB, type IDBPDatabase } from "idb";
 import { useSyncExternalStore } from "react";
+import { seedBuilds } from "../data/builds";
 import { defaultSettings, seedState } from "../data/seed";
 import { LANGS, type AppState, type LangSettings, type Settings } from "../types";
 
@@ -47,7 +48,7 @@ export function normalize(s: unknown): AppState {
     days: arr(x.days, d.days),
     lessons: arr(x.lessons, d.lessons),
     gcards: arr(x.gcards, d.gcards).map((c) => ({ ...c, log: Array.isArray(c.log) ? c.log : [] })),
-    builds: arr(x.builds, d.builds),
+    builds: seedBuilds(arr(x.builds, d.builds)),
     usage: arr(x.usage, d.usage),
     settings: normSettings(x.settings),
     updatedAt: x.updatedAt || 0,

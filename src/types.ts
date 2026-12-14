@@ -238,6 +238,8 @@ export interface Build extends Item {
   doneAt?: number;
   model: string;
   writtenOn: string;
+  /** shipped with the app (src/data/builds.ts) */
+  seeded?: boolean;
 }
 
 /** Counters for one day, language and device (each device writes its own, so sync never loses counts). */

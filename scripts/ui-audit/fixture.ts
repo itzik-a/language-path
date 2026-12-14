@@ -125,7 +125,7 @@ export function fixtureState(now = Date.now()): AppState {
     s.chats.push({ ...done, id: `ch_audit_open_${lang}`, scenario: "Asking the way to the station", review: undefined, turns: done.turns.slice(0, 3), updatedAt: now - 600_000 });
     const l = lesson(lang, story, now);
     if (l) s.lessons.push(l);
-    if (BUILD_LANGS.includes(lang)) s.builds.push(build(lang, story, now));
+    if (BUILD_LANGS.includes(lang)) { const b = build(lang, story, now); s.builds = [...s.builds.filter((x) => x.id !== b.id), b]; }
     for (let k = 0; k < 14; k++) {
       if (k % 4 === 3) continue;
       const date = ymd(now - k * DAY);
