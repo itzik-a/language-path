@@ -80,13 +80,24 @@ function chat(lang: Lang, story: Text, now: number): Chat {
   };
 }
 
+/** A teaching note as Claude writes one: the new word (marked, so it's said in the language's voice), then a model. */
+function teachNote(lang: Lang, s: Sentence): string {
+  const tok = s.tokens.find((t) => t.l);
+  const mark = (t: string, r?: string) => `[[${t}${(lang === "ja" || lang === "ar") && r ? `|${r}` : ""}]]`;
+  return `The word for '${tok?.g ?? "this"}' is ${mark(tok?.t ?? "", tok?.r)}. It works like this, and Hebrew has את for it. So the whole sentence is ${mark(sentenceText(s), reading(lang, s))}.`;
+}
+
 function build(lang: Lang, story: Text, now: number): Build {
   const steps = story.sentences.flatMap((s, k) => [
-    { note: k === 0 ? "A note spoken first, introducing a new piece and how it works, as a build-up session does." : "", en: s.tr, answer: sentenceText(s), alts: [], ...(reading(lang, s) ? { reading: reading(lang, s) } : {}), ...(k % 3 === 0 ? { fresh: `${s.tokens.find((t) => t.l)?.t ?? ""} = ${s.tokens.find((t) => t.l)?.g ?? ""}` } : {}) },
+    { note: k === 0 || k === 2 ? teachNote(lang, s) : "", en: s.tr, answer: sentenceText(s), alts: [], ...(reading(lang, s) ? { reading: reading(lang, s) } : {}), ...(k % 3 === 0 ? { fresh: `${s.tokens.find((t) => t.l)?.t ?? ""} = ${s.tokens.find((t) => t.l)?.g ?? ""}` } : {}) },
   ]);
   return {
     id: `b_${lang}_1`, updatedAt: now, lang, n: 1, title: "First pieces: I want, I have", steps,
-    pieces: steps.filter((s) => s.fresh).map((s) => s.fresh!), topics: topicsFor(lang).slice(0, 1).map((t) => t.id),
+    pieces: [
+      ...steps.filter((s) => s.fresh).map((s) => s.fresh!),
+      "no word for 'am / is / are' = just put the words side by side",
+      `${steps[1]?.answer ?? ""} = ${steps[1]?.en ?? ""}: the ending on both words`,
+    ], topics: topicsFor(lang).slice(0, 1).map((t) => t.id),
     at: 2, missed: [1], model: "claude-opus-5-5", writtenOn: ymd(now - DAY),
   };
 }

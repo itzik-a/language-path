@@ -167,16 +167,31 @@ const base: Screen[] = [
   } },
   { id: "build", name: "Build-up: sessions", hash: (c) => (c.ids.build ? "#build" : null), bottom: true },
   { id: "build-session", name: "A build-up session", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), bottom: true },
+  { id: "build-teach", name: "A build-up session, a new piece taught before the prompt", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), steps: async (c) => {
+    if (!(await c.p.tapText("Go on")) && !(await c.p.tapText("Start"))) return c.fail("No Start / Go on");
+    await sleep(800);
+    if (!(await c.p.eval<boolean>(`!!document.querySelector(".build-teach .note-word")`))) return c.fail("No teaching note with a word to tap");
+    if (await c.p.eval<boolean>(`!!document.querySelector(".build-en")`)) c.fail("The prompt shows before the note is done");
+  } },
+  { id: "build-pieces", name: "A build-up session: what it brings in (opened)", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), steps: async (c) => {
+    if (!(await c.p.tapText("What this session brings in"))) return c.fail("No 'What this session brings in'");
+    await sleep(400);
+    await c.p.eval(`document.querySelector(".build-about")?.scrollIntoView({ block: "end" })`);
+    await sleep(300);
+  } },
   { id: "build-step", name: "A build-up session, an answer shown", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), steps: async (c) => {
     if (!(await c.p.tapText("Go on")) && !(await c.p.tapText("Start"))) return c.fail("No Start / Go on");
     await sleep(800);
+    await c.p.tapText("Try it"); await sleep(600);
     if (!(await c.p.tapText("Show answer"))) { await sleep(1500); await c.p.tapText("Show answer"); }
     await sleep(600);
   } },
   { id: "build-keys", name: "A build-up session with the keyboard: Enter starts and shows, 2 = Not quite (Mac)", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), on: ["mac"], steps: async ({ p, fail }) => {
     const label = () => p.eval<string>(`document.querySelector(".build-step .eyebrow")?.textContent ?? ""`);
     await p.key("Enter"); await sleep(800);
-    if (!(await p.eval<boolean>(`!!document.querySelector(".build-en")`))) return fail("Enter didn't start the session");
+    if (!(await p.eval<boolean>(`!!document.querySelector(".build-teach")`))) return fail("Enter didn't start the session on its teaching note");
+    await p.key("Enter"); await sleep(600);
+    if (!(await p.eval<boolean>(`!!document.querySelector(".build-en")`))) return fail("Enter didn't go from the note to the prompt");
     await p.key("Enter"); await sleep(600);
     if (!(await p.eval<boolean>(`!!document.querySelector(".build-answer")`))) return fail("Enter didn't show the answer");
     const before = await label();
@@ -293,7 +308,7 @@ const base: Screen[] = [
 ];
 
 /** The screens each language gets (on the phone and the Mac, light). */
-const SWEEP = ["today", "review-shown", "read", "reader", "reader-word", "read-done", "chat", "chat-open", "words", "word", "script", "script-set", "grammar", "topic", "practice", "forms", "chapter", "chapter-practice", "build-session"];
+const SWEEP = ["today", "review-shown", "read", "reader", "reader-word", "read-done", "chat", "chat-open", "words", "word", "script", "script-set", "grammar", "topic", "practice", "forms", "chapter", "chapter-practice", "build-session", "build-teach", "build-pieces"];
 
 export const SCREENS: (Screen & { sweep?: boolean })[] = [
   ...base,

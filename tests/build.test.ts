@@ -8,7 +8,7 @@ import { queue, SPEAK_NEW_PER_DAY } from "../src/lib/queue";
 import { Rating } from "../src/lib/srs";
 import { grade } from "../src/state/actions";
 import {
-  buildId, buildsForTopic, buildsOf, currentBuild, hasBuild, missStep, nextBuildN, saveBuild, setBuildAt, speakCardId, thinkSeconds,
+  buildId, buildsForTopic, buildsOf, currentBuild, hasBuild, missStep, nextBuildN, noteParts, notePlain, pieceParts, saveBuild, setBuildAt, speakCardId, thinkSeconds,
 } from "../src/state/build";
 import { defaults, getState, normalize, replaceState } from "../src/state/store";
 import type { BuildStep } from "../src/types";
@@ -123,10 +123,37 @@ describe("writing a session", () => {
     expect(user).toContain("1. Hello: مَرْحَبًا = hello");
     expect(user).toContain("ordering in a café");
     expect(String(req.system)).toContain("Hebrew");
+    expect(String(req.system)).toContain("Teach first, then let the learner build");
+    expect(String(req.system)).toContain("[[أَنْتِ|anti]]"); // Arabic marks carry Latin letters
     expect(r.title).toBe("Wanting things");
     expect(r.pieces).toEqual(["أُرِيدُ = I want"]);
     expect(r.topics.every((t) => topicsFor("ar").some((x) => x.id === t))).toBe(true);
     expect(r.steps).toHaveLength(2); // the one without English is dropped
     expect(r.steps[0]).toEqual({ note: "Hebrew has רוצה.", en: "I want", answer: "أُرِيدُ", alts: [], reading: "urīdu", fresh: "أُرِيدُ = I want" });
+  });
+});
+
+describe("notes and pieces", () => {
+  it("splits a marked note into English and the language's words, with readings; Hebrew is its own part", () => {
+    expect(noteParts("ar", "Say [[أَنْتِ|anti]] to a woman (Hebrew את).")).toEqual([
+      { kind: "en", text: "Say " }, { kind: "x", text: "أَنْتِ", reading: "anti" }, { kind: "en", text: " to a woman (Hebrew " },
+      { kind: "he", text: "את" }, { kind: "en", text: ")." },
+    ]);
+    expect(noteParts("pl", "Coffee is [[kawa]], so [[Poproszę kawę.]]").filter((p) => p.kind === "x").map((p) => p.text)).toEqual(["kawa", "Poproszę kawę."]);
+    expect(noteParts("ja", "[[水|みず]] is water.")[0]).toEqual({ kind: "x", text: "水", reading: "みず" });
+  });
+
+  it("finds the language's words in older notes without marks, by script", () => {
+    expect(noteParts("ar", "The word for 'and' is وَ, so هَذَا كِتَابٌ.").filter((p) => p.kind === "x").map((p) => p.text)).toEqual(["وَ", "هَذَا كِتَابٌ"]);
+    expect(noteParts("ru", "Молоко́ means milk.")[0]).toEqual({ kind: "x", text: "Молоко́" });
+    expect(noteParts("ja", "So これはペンです.")[1]).toEqual({ kind: "x", text: "これはペンです" });
+    expect(noteParts("pl", "Kawa means coffee.")).toEqual([{ kind: "en", text: "Kawa means coffee." }]); // Latin script: can't tell
+    expect(notePlain("ar", "Say [[أَنْتِ|anti]].")).toBe("Say أَنْتِ.");
+  });
+
+  it("splits a piece at its first ' = '", () => {
+    expect(pieceParts("أَنْتِ = you (to a woman)")).toEqual({ target: "أَنْتِ", en: "you (to a woman)" });
+    expect(pieceParts("بَيْتٌ كَبِيرٌ = a big house: x = y")).toEqual({ target: "بَيْتٌ كَبِيرٌ", en: "a big house: x = y" });
+    expect(pieceParts("no word for 'is'")).toEqual({ target: "", en: "no word for 'is'" });
   });
 });

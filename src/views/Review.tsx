@@ -1,6 +1,7 @@
 /* The review session: one card at a time, answer first, then grade (Again / Hard / Good / Easy). */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IconClose, IconSpeaker } from "../components/Icons";
+import { NoteText } from "../components/BuildNote";
 import { Line, Term, useDisplay } from "../components/Lx";
 import { charById } from "../data/scripts";
 import { check, type Verdict } from "../lib/check";
@@ -296,7 +297,7 @@ function StepBack({ step, lang, d, onPlay }: { step: NonNullable<Card["step"]>; 
         <button type="button" className="icon-btn" aria-label="Hear it" onClick={onPlay}><IconSpeaker /></button>
       </div>
       {st.alts.length > 0 && <span className="muted small">Also right: <span lang={LANG[lang].bcp} dir="auto">{st.alts.join(" · ")}</span></span>}
-      {st.note && <span className="small note">{st.note}</span>}
+      {st.note && <NoteText lang={lang} note={st.note} d={d} className="small note" />}
       {b && <a className="link small" href={href("build", b.id)}>From build-up session {b.n}</a>}
     </div>
   );

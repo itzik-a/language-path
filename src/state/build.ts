@@ -4,8 +4,7 @@
 import { today } from "../lib/dates";
 import { newSrs } from "../lib/srs";
 import { showToast } from "../lib/toast";
-import type { AppState, Build, BuildStep, Lang } from "../types";
-import { live } from "./actions";
+import type { AppState, Build, BuildStep, Lang } from "../types";import { live } from "./actions";
 import { getState, update } from "./store";
 
 /** The languages with build-up sessions so far. */
@@ -86,6 +85,57 @@ export function removeBuild(id: string) {
 
 /** The answers that count for a step (for the microphone check and typed "Say it" cards). */
 export const stepAnswers = (st: BuildStep) => [st.answer, ...st.alts, st.reading ?? ""];
+
+// ── notes and pieces: English with words of the language in it ──
+
+/** A bit of a note: English (spoken in the English voice), a word or phrase of the language (spoken in its voice,
+    `reading` = Japanese kana / Arabic Latin letters), or Hebrew (shown, never spoken). */
+export type NotePart = { kind: "en" | "x" | "he"; text: string; reading?: string };
+
+const RUN = (cls: string) => new RegExp(`([${cls}](?:[${cls}\\p{M}\\s'’ʼ.,-]*[${cls}\\p{M}])?)`, "u");
+/** Runs of each script that needs its own voice (or, Hebrew, its own direction). */
+const SCRIPT: Partial<Record<Lang, RegExp>> = {
+  ar: RUN("\\p{scx=Arabic}"),
+  el: RUN("\\p{scx=Greek}"),
+  ru: RUN("\\p{scx=Cyrillic}"),
+  ja: RUN("\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}ー々〜"),
+};
+const HEBREW = RUN("\\u0590-\\u05FF");
+
+const split = (s: string, re: RegExp, kind: NotePart["kind"], rest: NotePart["kind"]): NotePart[] =>
+  s.split(new RegExp(re.source, "gu")).map((t, i) => ({ kind: i % 2 ? kind : rest, text: t })).filter((p) => p.text);
+
+/** A note in parts. Notes mark words of the language as [[word]] or [[word|reading]]; older notes have no marks,
+    so for Arabic, Greek, Russian and Japanese the runs of that script count as the language's words. */
+export function noteParts(lang: Lang, note: string): NotePart[] {
+  const out: NotePart[] = [];
+  const marked = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+  const has = marked.test(note);
+  marked.lastIndex = 0;
+  const english = (s: string) => {
+    for (const p of split(s, HEBREW, "he", "en")) {
+      if (p.kind === "en" && !has && SCRIPT[lang]) out.push(...split(p.text, SCRIPT[lang]!, "x", "en"));
+      else out.push(p);
+    }
+  };
+  let at = 0;
+  for (let m = marked.exec(note); m; m = marked.exec(note)) {
+    english(note.slice(at, m.index));
+    out.push({ kind: "x", text: m[1].trim(), ...(m[2]?.trim() ? { reading: m[2].trim() } : {}) });
+    at = m.index + m[0].length;
+  }
+  english(note.slice(at));
+  return out;
+}
+
+/** A note as plain text (marks taken out), e.g. for a short line under a card. */
+export const notePlain = (lang: Lang, note: string) => noteParts(lang, note).map((p) => p.text).join("");
+
+/** A piece ("target = English") in its two halves; a piece without " = " is all English. */
+export function pieceParts(piece: string): { target: string; en: string } {
+  const i = piece.indexOf(" = ");
+  return i < 0 ? { target: "", en: piece.trim() } : { target: piece.slice(0, i).trim(), en: piece.slice(i + 3).trim() };
+}
 
 /** Sessions that touch a grammar topic. */
 export const buildsForTopic = (s: AppState, lang: Lang, topic: string) => buildsOf(s, lang).filter((b) => b.topics.includes(topic));

@@ -18,7 +18,7 @@ export function useDisplay(lang: Lang) {
   return { furigana: s.furigana, harakat: s.harakat, translit: s.translit, known };
 }
 
-type Display = ReturnType<typeof useDisplay>;
+export type Display = ReturnType<typeof useDisplay>;
 
 function Ruby({ text, rt, under }: { text: string; rt?: string; under?: boolean }) {
   if (!rt) return <>{text}</>;

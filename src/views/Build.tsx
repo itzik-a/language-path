@@ -3,6 +3,7 @@
    steps later and become "Say it" cards (src/state/build.ts). Hands-free mode goes on by itself and keeps the screen on. */
 import { useEffect, useRef, useState } from "react";
 import { IconBack, IconMic, IconNext, IconPause, IconPlay, IconSparkle, IconSpeaker } from "../components/Icons";
+import { NoteText, PieceList, partSpoken } from "../components/BuildNote";
 import { Term, useDisplay } from "../components/Lx";
 import { Key, Seg, Switch, useLocalState } from "../components/ui";
 import { topicById, topicsFor } from "../data/grammar";
@@ -16,7 +17,7 @@ import { go, href } from "../lib/route";
 import { speak, speakEnglish, stopSpeaking } from "../lib/speech";
 import { showToast } from "../lib/toast";
 import {
-  buildsOf, currentBuild, hasBuild, missStep, nextBuildN, removeBuild, restartBuild, saveBuild, setBuildAt, stepAnswers, thinkSeconds,
+  buildsOf, currentBuild, hasBuild, missStep, nextBuildN, noteParts, removeBuild, restartBuild, saveBuild, setBuildAt, stepAnswers, thinkSeconds,
 } from "../state/build";
 import { logTime } from "../state/actions";
 import { getState, useAppState } from "../state/store";
@@ -142,12 +143,25 @@ function Overview({ lang }: { lang: Lang }) {
 
 // ── a session ─────────────────────────────────────────────────
 
-type Phase = "start" | "speaking" | "think" | "listening" | "shown" | "paused" | "end";
+/** teach: the note is playing; taught: it has played and waits for "Try it" (not in hands-free). */
+type Phase = "start" | "teach" | "taught" | "speaking" | "think" | "listening" | "shown" | "paused" | "end";
 type Pace = "short" | "normal" | "long";
 
 /** A step's answer as spoken: Japanese from its kana, so kanji aren't misread. */
 const spokenAnswer = (lang: Lang, st: BuildStep) => (lang === "ja" && st.reading ? st.reading : st.answer);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Say a note: the English in the English voice, the language's words in its own voice, Hebrew left out.
+    Resolves with how many of the language's words it said (hands-free leaves time to say them after it). */
+async function sayNote(lang: Lang, note: string, alive: () => boolean): Promise<number> {
+  let said = 0;
+  for (const p of noteParts(lang, note)) {
+    if (!alive()) return said;
+    if (p.kind === "en" && /\p{L}/u.test(p.text)) await speakEnglish(p.text);
+    else if (p.kind === "x") { await wait(150); if (!alive()) return said; await speak(partSpoken(lang, p), lang); said++; await wait(300); }
+  }
+  return said;
+}
 /** A step's time counts as talking time, at most this much (a step left open doesn't count for hours). */
 const STEP_CAP_S = 90;
 
@@ -209,16 +223,27 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
     return () => { gone = true; release(); document.removeEventListener("visibilitychange", onVis); };
   }, [playing]);
 
-  /** Play step k of this go: the note, the English, then time to say it (hands-free: then the answer by itself). */
-  const play = async (k: number) => {
+  /** Play step k of this go: the note first (it teaches the new piece; then "Try it", or in hands-free a pause to
+      say the new words), the English, then time to say it (hands-free: then the answer by itself).
+      `withNote` false: straight to the prompt. A step that comes back after a miss skips its note. */
+  const play = async (k: number, withNote = true) => {
     cancel();
     const mine = run.current;
     const { order: o } = live.current;
     const step = b.steps[o[k]];
     if (!step) return;
-    setPos(k); setHeard(""); setVerdict(null); setPhase("speaking");
+    setPos(k); setHeard(""); setVerdict(null);
     if (!stepStart.current) stepStart.current = Date.now();
-    if (step.note) { await speakEnglish(step.note); if (mine !== run.current) return; await wait(250); }
+    if (withNote && step.note && o.indexOf(o[k]) === k) {
+      setPhase("teach");
+      const words = await sayNote(lang, step.note, () => mine === run.current);
+      if (mine !== run.current) return;
+      if (!live.current.handsFree) { setPhase("taught"); return; }
+      await wait(1200 + 1500 * Math.min(words, 3));
+      if (mine !== run.current) return;
+      if (!live.current.handsFree) { setPhase("taught"); return; }
+    }
+    setPhase("speaking");
     await speakEnglish(step.en);
     if (mine !== run.current) return;
     setPhase("think");
@@ -297,14 +322,20 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
     void play(0);
   };
 
-  // Keys: Enter / Space starts, shows the answer, takes it (Got it, or Not quite when the mic heard it wrong) and
-  // pauses hands-free; 1 / 2 = Got it / Not quite; S = say it into the mic; R = repeat.
+  // Keys: Enter / Space starts, goes from a note to its prompt ("Try it"), shows the answer, takes it (Got it, or
+  // Not quite when the mic heard it wrong) and pauses hands-free; 1 / 2 = Got it / Not quite; S = say it into the mic;
+  // R = the note again (while it teaches), else the prompt again.
   useKeys((e, typing) => {
     if (typing || !st || phase === "end") return;
     const k = e.key.toLowerCase();
     if (phase === "start") { if (isGo(e)) { void play(0); return true; } return; }
     if (phase === "paused") { if (isGo(e)) { void play(pos); return true; } return; }
     if (handsFree) { if (isGo(e)) { pause(); return true; } return; }
+    if (phase === "teach" || phase === "taught") {
+      if (isGo(e)) { void play(pos, false); return true; }
+      if (k === "r") { void play(pos); return true; }
+      return;
+    }
     if (phase === "listening") { if (isGo(e)) { rec.current?.stop(); return true; } return; }
     if (phase === "shown") {
       if (k === "1") { advance(pos, true); return true; }
@@ -315,7 +346,7 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
     }
     if (isGo(e)) { cancel(); void show(pos); return true; }
     if (k === "s" && canListen()) { sayIt(); return true; }
-    if (k === "r") { void play(pos); return true; }
+    if (k === "r") { void play(pos, false); return true; }
   });
 
   const head = (
@@ -352,6 +383,8 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
   const done = Math.min(b.steps.length - 1, startAt.current + new Set(order.slice(0, pos)).size - (order.indexOf(i) < pos ? 1 : 0));
   const topics = b.topics.map((t) => topicById(lang, t)).filter(Boolean);
   const shown = phase === "shown";
+  const teaching = phase === "teach" || phase === "taught";
+  const isAgain = order.indexOf(i) < pos;
 
   return (
     <>
@@ -360,20 +393,27 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
 
       <section className="card build-step" aria-live="polite">
         <div className="row-between">
-          <span className="eyebrow">Step {done + 1} of {b.steps.length}{order.indexOf(i) < pos ? " · again" : ""}</span>
+          <span className="eyebrow">Step {done + 1} of {b.steps.length}{isAgain ? " · again" : ""}</span>
           {st.fresh && <span className="tag accent" lang={LANG[lang].bcp} dir="auto">New: {st.fresh}</span>}
         </div>
         <span className="meter"><span style={{ width: `${(100 * done) / b.steps.length}%` }} /></span>
 
         {phase === "start" ? (
           <div className="build-start">
-            <p>{b.at ? `Carry on from step ${b.at + 1}.` : "Find a quiet moment where you can talk out loud."} Each step: listen to the English, <b>say it out loud</b> in {LANG[lang].name}, then hear the answer.</p>
+            <p>{b.at ? `Carry on from step ${b.at + 1}.` : "Find a quiet moment where you can talk out loud."} Each new piece is taught first: hear it, say it after the voice. Then you build sentences with it: listen to the English, <b>say it out loud</b> in {LANG[lang].name}, then hear the answer.</p>
             <button type="button" className="btn primary big" onClick={() => void play(0)}><IconPlay /> {b.at ? "Go on" : "Start"} <Key k="↵" /></button>
           </div>
         ) : (
           <>
-            {st.note && <p className="build-note">{st.note}</p>}
-            <p className="build-en">{st.en}</p>
+            {teaching ? (
+              <NoteText lang={lang} note={st.note} d={d} className="build-teach" />
+            ) : (
+              <>
+                {st.note && !isAgain && <NoteText lang={lang} note={st.note} d={d} className="build-note" />}
+                <p className="build-en">{st.en}</p>
+              </>
+            )}
+            {phase === "taught" && <p className="build-think">Say the new words after the voice (tap one to hear it again), then try it.</p>}
 
             {(phase === "think" || phase === "listening") && (
               <p className="build-think">{phase === "listening" ? <><span className="rec-dot" /> Listening… {heard && <span lang={LANG[lang].bcp} dir="auto">{heard}</span>}</> : handsFree ? "Say it out loud…" : "Say it out loud, then check."}</p>
@@ -405,6 +445,8 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
               <button type="button" className="btn primary" onClick={() => void play(pos)}><IconPlay /> Go on <Key k="↵" /></button>
             ) : handsFree ? (
               <button type="button" className="btn" onClick={pause}><IconPause /> Pause <Key k="↵" /></button>
+            ) : teaching ? (
+              <button type="button" className="btn primary" onClick={() => void play(pos, false)}>Try it <IconNext /> <Key k="↵" /></button>
             ) : shown ? (
               <>
                 <button type="button" className={`btn${verdict === "right" ? " primary" : ""}`} onClick={() => advance(pos, true)}>Got it <Key k="1" /></button>
@@ -420,7 +462,9 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
                 )}
               </>
             )}
-            {phase !== "paused" && <button type="button" className="text-btn" onClick={() => void play(pos)}>Repeat <Key k="R" /></button>}
+            {phase !== "paused" && (teaching
+              ? <button type="button" className="text-btn" onClick={() => void play(pos)}>Hear it again <Key k="R" /></button>
+              : <button type="button" className="text-btn" onClick={() => void play(pos, false)}>Repeat <Key k="R" /></button>)}
           </div>
         )}
       </section>
@@ -429,7 +473,7 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
         <label className="switch-row">
           <Switch on={handsFree} onChange={(on) => {
             setHandsFree(on); live.current.handsFree = on;
-            if (on && phase === "think") void play(pos);
+            if (on && (phase === "think" || phase === "taught")) void play(pos, false);
             if (on && phase === "shown") advance(pos, null);
           }} label="Hands-free" />
           <span className="switch-text"><span>Hands-free</span><span className="muted small">Goes on by itself and keeps the screen on</span></span>
@@ -444,7 +488,7 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
 
       <details className="card build-about">
         <summary>What this session brings in</summary>
-        <ul className="build-pieces">{b.pieces.map((p, k) => <li key={k} lang={LANG[lang].bcp} dir="auto">{p}</li>)}</ul>
+        <PieceList lang={lang} pieces={b.pieces} d={d} />
         {topics.length > 0 && (
           <p className="small">Grammar: {topics.map((t, k) => <span key={t!.id}>{k > 0 && " · "}<a className="link" href={href("grammar", t!.id)}>{t!.title}</a></span>)}</p>
         )}

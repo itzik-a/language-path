@@ -954,12 +954,28 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
 .build-about { display: block; }
 .build-about > * + * { margin-top: 10px; }
 .build-about summary { cursor: pointer; font-weight: 600; min-height: 32px; line-height: 32px; }
-.build-pieces { display: grid; gap: 4px; padding-left: 1.1em; list-style: disc; }
+/* the note that teaches a new piece; the language's words in it tap to hear (components/BuildNote.tsx) */
+.build-teach { font-size: 1.12rem; line-height: 1.75; }
+.build-note .note-word, .note .note-word { font-size: 1.05em; }
+.note-word {
+  display: inline; padding: 0 3px; margin: 0 1px; border: 0; border-radius: 6px; background: var(--accent-soft);
+  color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; white-space: normal;
+}
+.build-teach .note-word { font-size: 1.15em; }
+.note-word .lx-ar { font-size: 1.2em; }
+.note-reading { margin-left: 4px; color: var(--muted); font-size: .85em; font-style: italic; }
+.build-pieces { display: grid; gap: 0; }
+.build-pieces li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.build-pieces li:last-child { border-bottom: 0; }
+.piece-target { font-weight: 600; font-size: 1.05rem; }
+.piece-target .lx-ar { font-size: 1.2em; }
+.piece-en { font-size: .95rem; }
 
 /* ---------- 44px tap targets on touch screens ----------
    Controls that look smaller get an invisible hit area laid over them (absolute ::after), so they look the same. */
 @media (pointer: coarse) {
-  .seg button, .text-btn, .link, .fix-better, .heard-word, .cell-say, .reading-say { position: relative; }
+  .seg button, .text-btn, .link, .fix-better, .heard-word, .cell-say, .reading-say, .note-word { position: relative; }
+  .note-word::after { content: ""; position: absolute; top: -10px; bottom: -10px; left: 50%; width: max(100%, 44px); transform: translateX(-50%); }
   .reading-say::after {
     content: ""; position: absolute; top: -6px; bottom: -6px; left: 50%;
     width: max(100%, 46px); transform: translateX(-50%);
