@@ -399,6 +399,7 @@ html.dragging, html.dragging * { user-select: none; -webkit-user-select: none; c
 .dlg-grip { width: 36px; height: 5px; border-radius: 3px; background: var(--track); margin: 0 auto 2px; }
 .dlg-section { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
 .dlg-section h3 { font-size: 1rem; font-weight: 650; }
+.settings-tabs + .dlg-section { border-top: 0; padding-top: 4px; }
 .dlg-actions { display: grid; gap: 8px; }
 .dlg-actions .btn { justify-self: stretch; }
 .dlg-actions.row { grid-template-columns: 1fr 1fr; }

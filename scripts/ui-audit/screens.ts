@@ -52,7 +52,10 @@ const pickList = async (c: Ctx) => {
     await sleep(300);
   };
 
+const SCROLL_SHEET_END = `(() => { const d = document.querySelector("dialog[open]"); const sc = d && ([d, ...d.querySelectorAll("*")].find((e) => e.scrollHeight > e.clientHeight + 20 && getComputedStyle(e).overflowY !== "visible")); if (sc) sc.scrollTop = sc.scrollHeight; })()`;
+
 const settings = async ({ p, fail }: Ctx) => {
+  await p.eval(`sessionStorage.removeItem("languagePath.settingsTab")`); // start on Study
   if (!(await p.tap(".topbar .gear, .side-foot button"))) fail("No settings button");
   await sleep(600);
 };
@@ -300,9 +303,24 @@ const base: Screen[] = [
   } },
   // ── settings ──
   { id: "settings", name: "Settings", hash: "#today", steps: settings, bottom: false, core: true },
-  { id: "settings-end", name: "Settings, scrolled to the end", hash: "#today", steps: async (c) => {
+  ...(["Voice", "Claude", "Sync", "Look"] as const).flatMap((tab) => {
+    const open = async (c: Ctx) => {
+      await settings(c);
+      if (!(await c.p.tapText(tab, "dialog[open] .settings-tabs"))) c.fail(`No ${tab} tab`);
+      await sleep(400);
+    };
+    return [
+      { id: `settings-${tab.toLowerCase()}`, name: `Settings: ${tab}`, hash: "#today", steps: open, bottom: false },
+      { id: `settings-${tab.toLowerCase()}-end`, name: `Settings: ${tab}, scrolled to the end`, hash: "#today", steps: async (c: Ctx) => {
+        await open(c);
+        await c.p.eval(SCROLL_SHEET_END);
+        await sleep(400);
+      } },
+    ];
+  }),
+  { id: "settings-end", name: "Settings: Study, scrolled to the end", hash: "#today", steps: async (c) => {
     await settings(c);
-    await c.p.eval(`(() => { const d = document.querySelector("dialog[open]"); const sc = d && ([d, ...d.querySelectorAll("*")].find((e) => e.scrollHeight > e.clientHeight + 20 && getComputedStyle(e).overflowY !== "visible")); if (sc) sc.scrollTop = sc.scrollHeight; })()`);
+    await c.p.eval(SCROLL_SHEET_END);
     await sleep(400);
   } },
 ];

@@ -1,4 +1,5 @@
-/* Settings: sync, the active language's settings, this device's voice (device or Google), Claude, Google voices, backup. */
+/* Settings, in tabs so it stays short: Study (the active language's settings), Voice (device or Google voices, the
+   Google key), Claude, Sync (sync and backup), Look (theme and style). The tab is remembered for the session. */
 import { useEffect, useState } from "react";
 import { LANG } from "../lib/langs";
 import { setPrefs, usePrefs } from "../lib/prefs";
@@ -35,22 +36,34 @@ function regionName(tag: string): string {
   try { return new Intl.DisplayNames(["en"], { type: "region" }).of(r.toUpperCase()) ?? r; } catch { return r; }
 }
 
+type Tab = "study" | "voice" | "claude" | "sync" | "look";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "study", label: "Study" }, { id: "voice", label: "Voice" }, { id: "claude", label: "Claude" }, { id: "sync", label: "Sync" }, { id: "look", label: "Look" },
+];
+const TAB_KEY = "languagePath.settingsTab";
+
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const { lang } = usePrefs();
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = sessionStorage.getItem(TAB_KEY);
+    return TABS.some((x) => x.id === t) ? (t as Tab) : "study";
+  });
+  const pick = (t: Tab) => { setTab(t); sessionStorage.setItem(TAB_KEY, t); };
   return (
     <Sheet title="Settings" onClose={onClose}>
-      <SyncSection />
-      <LangSection lang={lang} />
-      <VoiceSection lang={lang} />
-      <ClaudeSection />
-      <GoogleSection />
-      <section className="dlg-section" aria-labelledby="theme-title">
-        <h3 id="theme-title">Appearance</h3>
-        <ThemePicker />
-        <StylePicker />
-        <p className="muted small">System follows this device's light or dark setting. Bear is cool greys with a dark sidebar, keeping the accent. Each device keeps its own choice.</p>
-      </section>
-      <BackupSection />
+      <Seg label="Settings section" className="full settings-tabs" value={tab} onChange={pick} options={TABS} />
+      {tab === "study" && <LangSection lang={lang} />}
+      {tab === "voice" && <><VoiceSection lang={lang} /><GoogleSection /></>}
+      {tab === "claude" && <ClaudeSection />}
+      {tab === "sync" && <><SyncSection /><BackupSection /></>}
+      {tab === "look" && (
+        <section className="dlg-section" aria-labelledby="theme-title">
+          <h3 id="theme-title">Appearance</h3>
+          <ThemePicker />
+          <StylePicker />
+          <p className="muted small">System follows this device's light or dark setting. Bear is cool greys with a dark sidebar, keeping the accent. Each device keeps its own choice.</p>
+        </section>
+      )}
     </Sheet>
   );
 }
