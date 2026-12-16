@@ -222,3 +222,24 @@ describe("annotating a text split on the device", () => {
     expect(getState().texts.find((x) => x.id === "t_rough")!.heard).toBeUndefined();
   });
 });
+
+import { dayProgress } from "../src/lib/queue";
+describe("today's progress", () => {
+  it("counts cards, not answers, and splits what's left", () => {
+    startNewWords("ja", 2);
+    const before = dayProgress(getState(), "ja");
+    expect(before.done).toBe(0);
+    expect(before.fresh).toBe(2);
+    const a = nextCard(getState(), "ja", 0)!;
+    grade(a.id, Rating.Again);
+    grade(a.id, Rating.Again);
+    const now = dayProgress(getState(), "ja", Date.now() + 2 * 60_000);
+    expect(now.done).toBe(1);
+    expect(now.answers).toBe(2);
+    expect(now.repeats).toBe(1);
+    // not due yet: counted as coming back later today, not as left now
+    const soon = dayProgress(getState(), "ja");
+    expect(soon.repeats).toBe(0);
+    expect(soon.later).toBe(new Date().getHours() === 23 && new Date().getMinutes() >= 50 ? 0 : 1);
+  });
+});

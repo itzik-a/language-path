@@ -844,6 +844,10 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
   background: var(--surface-2); color: var(--ink); text-align: left; font: inherit; cursor: pointer;
 }
 .strand-link b.lx-ar { font-size: 1.2rem; }
+.day-progress { display: grid; gap: 6px; }
+.day-progress .meter { margin-top: 0; height: 8px; }
+.day-progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--muted); font-size: .85rem; font-weight: 600; }
+.day-progress-head b { color: var(--ink); font-size: 1.4rem; font-weight: 700; font-family: var(--font-display); font-variant-numeric: tabular-nums; margin-right: 2px; }
 .stat-row:has(> div:nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
 .others { display: flex; flex-wrap: wrap; gap: 8px; }
 .others .chip { display: inline-flex; align-items: center; gap: 6px; }

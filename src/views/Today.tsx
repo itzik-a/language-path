@@ -10,7 +10,7 @@ import { addDays, today } from "../lib/dates";
 import { LANG } from "../lib/langs";
 import { hasClaude, setPrefs } from "../lib/prefs";
 import { dayTotals, minutes, recallRate, streak } from "../lib/progress";
-import { forecast, newWordsLeft, queue } from "../lib/queue";
+import { dayProgress, forecast, newWordsLeft, queue } from "../lib/queue";
 import { go, href } from "../lib/route";
 import { live, startNewKanji, startNewWords } from "../state/actions";
 import { loadKanji } from "../lib/kanji";
@@ -41,8 +41,6 @@ const LONGDAY = (date: string) => new Date(date + "T12:00:00").toLocaleDateStrin
 
 export function Today({ lang }: { lang: Lang }) {
   const s = useAppState();
-  const q = useMemo(() => queue(s, lang), [s, lang]);
-  const due = q.learningNow.length + q.due.length;
   const queued = live(s.words).filter((w) => w.lang === lang && w.status === "new").length;
   const newToday = Math.min(newWordsLeft(s, lang), queued);
   const learning = live(s.words).filter((w) => w.lang === lang && w.status === "learning").length;
@@ -63,8 +61,17 @@ export function Today({ lang }: { lang: Lang }) {
   const others = LANGS.filter((l) => l !== lang).map((l) => { const x = queue(s, l); return { l, n: x.learningNow.length + x.due.length }; });
 
   const start = () => { startNewWords(lang); go("review"); };
-  const total = due + q.fresh.length + newToday;
-  const newKanji = q.fresh.filter((c) => c.kind === "kanji").length;
+  // Everything in cards: done today vs left now (due + repeats + new), so the two add up to the day's work.
+  const p = useMemo(() => dayProgress(s, lang), [s, lang]);
+  const newCards = p.fresh + newToday;
+  const left = p.due + p.repeats + newCards;
+  const pct = p.done + left ? Math.round((p.done / (p.done + left)) * 100) : 0;
+  const parts = [
+    p.due ? `${p.due} due` : "",
+    p.repeats ? `${p.repeats} repeat${p.repeats === 1 ? "" : "s"}` : "",
+    newCards ? `${newCards} new` : "",
+    p.later ? `+${p.later} later today` : "",
+  ].filter(Boolean);
   // Japanese: today's new kanji cards, ready before Start (the list loads on demand)
   useEffect(() => { if (lang === "ja") void loadKanji().then((d) => { if (d) startNewKanji(d); }); }, [lang]);
   const fluency = (id: string) => {
@@ -86,15 +93,22 @@ export function Today({ lang }: { lang: Lang }) {
 
       <section className="card strand">
         <div className="card-head"><h2>1 · Cards</h2><span className="tag">focused study</span></div>
-        <div className="stat-row">
-          <div><b>{due}</b><span>to review</span></div>
-          <div><b>{newToday}</b><span>new words</span></div>
-          <div><b>{todayT.reviews}</b><span>done today</span></div>
+        <div className="day-progress">
+          <div className="day-progress-head">
+            <span><b>{p.done}</b> card{p.done === 1 ? "" : "s"} done today</span>
+            <span><b>{left}</b> left</span>
+          </div>
+          <span className="meter" role="progressbar" aria-label="Today's cards" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></span>
+          {(parts.length > 0 || p.answers > p.done) && (
+            <span className="muted small" title="Repeats: cards answered earlier today that come back for another go (after Again, or a learning step)">
+              {parts.join(" · ")}{p.answers > p.done ? `${parts.length ? " · " : ""}${p.answers} answers` : ""}
+            </span>
+          )}
         </div>
-        {total > 0 ? (
-          <button type="button" className="btn primary" onClick={start}>Start{due ? ` · ${due} review${due === 1 ? "" : "s"}` : ""}{newToday + newKanji ? ` + ${newToday + newKanji} new` : ""}</button>
+        {left > 0 ? (
+          <button type="button" className="btn primary" onClick={start}>{p.done ? `Continue · ${left} left` : `Start · ${left} card${left === 1 ? "" : "s"}`}</button>
         ) : (
-          <p className="muted">Cards are done for today. {fc[1] ? `${fc[1]} tomorrow.` : ""}</p>
+          <p className="muted">Cards are done for now. {p.later ? `${p.later} come${p.later === 1 ? "s" : ""} back later today.` : fc[1] ? `${fc[1]} tomorrow.` : ""}</p>
         )}
         {queued < 5 && <p className="muted small">{queued ? `Only ${queued} words left in the queue.` : "The word queue is empty."} Add words from texts{hasClaude() ? ", or let Claude pick the next most useful ones" : ""}.</p>}
         {queued < 5 && <SuggestWords lang={lang} />}

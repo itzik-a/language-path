@@ -133,3 +133,23 @@ export function forecast(s: AppState, lang: Lang, days = 14): number[] {
 }
 
 export const dayOf = (t: number) => ymd(new Date(t));
+
+/** Today's cards in one picture, all counted in cards (not answers):
+    done = cards answered today (answers = every grade, Again and learning steps included);
+    left = due reviews + repeats (cards answered earlier, back for another go now) + new cards ready;
+    later = repeats not due yet that come back before midnight. */
+export interface DayProgress { done: number; answers: number; due: number; repeats: number; fresh: number; later: number }
+
+export function dayProgress(s: AppState, lang: Lang, now = Date.now()): DayProgress {
+  const since = startOfToday();
+  const eod = endOfToday();
+  let done = 0, answers = 0;
+  for (const c of s.cards) {
+    if (c.lang !== lang || c.deletedAt) continue;
+    const n = c.log.filter(([t]) => t >= since).length;
+    if (n) { done++; answers += n; }
+  }
+  const q = queue(s, lang, now);
+  const later = activeCards(s, lang).filter((c) => (c.srs.state === 1 || c.srs.state === 3) && c.srs.due > now && c.srs.due <= eod).length;
+  return { done, answers, due: q.due.length, repeats: q.learningNow.length, fresh: q.fresh.length, later };
+}

@@ -7,7 +7,7 @@ import { charById } from "../data/scripts";
 import { check, type Verdict } from "../lib/check";
 import { interval } from "../lib/dates";
 import { LANG } from "../lib/langs";
-import { nextCard, queue, remaining } from "../lib/queue";
+import { dayProgress, nextCard, queue, remaining } from "../lib/queue";
 import { toKana } from "../lib/romaji";
 import { href } from "../lib/route";
 import { speak, stopSpeaking } from "../lib/speech";
@@ -49,6 +49,7 @@ export function Review({ lang }: { lang: Lang; sub?: string }) {
   const card = s.cards.find((c) => c.id === currentId) ?? null;
   const q = useMemo(() => queue(s, lang), [s, lang]);
   const left = remaining(q);
+  const doneToday = useMemo(() => dayProgress(s, lang).done, [s, lang]);
 
   useEffect(() => () => stopSpeaking(), []);
 
@@ -78,7 +79,7 @@ export function Review({ lang }: { lang: Lang; sub?: string }) {
     <div className="review">
       <div className="review-top">
         <a className="icon-btn subtle" href={href("today")} aria-label="Close"><IconClose width={20} height={20} /></a>
-        <span className="review-count" aria-live="polite">{card ? (left ? <><b>{left}</b> left{answered ? ` · ${answered} done` : ""}</> : <>Learning ahead{answered ? ` · ${answered} done` : ""}</>) : ""}</span>
+        <span className="review-count" aria-live="polite">{card ? <>{left ? <><b>{left}</b> left</> : "Learning ahead"}{doneToday ? ` · ${doneToday} done today` : ""}</> : ""}</span>
         {last ? <button type="button" className="btn ghost sm" onClick={undo}>Undo <Key k="U" /></button> : <span style={{ width: 44 }} />}
       </div>
       {card ? (
@@ -93,13 +94,14 @@ export function Review({ lang }: { lang: Lang; sub?: string }) {
 function Done({ lang, answered, started }: { lang: Lang; answered: number; started: number }) {
   const s = useAppState();
   const ahead = queue(s, lang).ahead.length;
+  const { done, later } = dayProgress(s, lang);
   return (
     <section className="card review-done">
       <span className="eyebrow">{LANG[lang].name}</span>
       <h1 className="display">{answered ? "Done for now" : "Nothing to review"}</h1>
       <p className="muted">
-        {answered ? `${answered} answered${started ? `, ${started} new word${started === 1 ? "" : "s"} started` : ""}. ` : ""}
-        {ahead ? `${ahead} card${ahead === 1 ? " comes" : "s come"} back in a few minutes.` : "Come back tomorrow for the next ones."}
+        {answered ? `${answered} answered${started ? `, ${started} new word${started === 1 ? "" : "s"} started` : ""}; ${done} card${done === 1 ? "" : "s"} done today. ` : ""}
+        {ahead ? `${ahead} card${ahead === 1 ? " comes" : "s come"} back in a few minutes.` : later ? `${later} card${later === 1 ? " comes" : "s come"} back later today.` : "Come back tomorrow for the next ones."}
       </p>
       <div className="btn-row">
         <a className="btn primary" href={href("today")}>Back to today</a>
