@@ -1,8 +1,9 @@
 /* Text in the target language: lang/dir attributes, furigana (Japanese), harakat on/off (Arabic), stress marks on/off
    (Russian) and transliteration under the words (Arabic: from the word or token; Greek, Russian: worked out on the device). */
-import { useMemo, type ReactNode } from "react";
-import { furiganaParts, needsFurigana } from "../lib/furigana";
-import { autoTranslit, LANG, stripHarakat, stripStress } from "../lib/langs";
+import { useMemo, useState, type ReactNode } from "react";
+import { furiganaMode, furiganaParts } from "../lib/furigana";
+import { getFreq } from "../lib/freq";
+import { autoTranslit, fold, LANG, stripHarakat, stripStress } from "../lib/langs";
 import { useAppState } from "../state/store";
 import type { Lang, Sentence, Token } from "../types";
 
@@ -12,10 +13,28 @@ export function useKnownKanji() {
   return useMemo(() => new Set([...k]), [k]);
 }
 
+const NONE = new Set<string>();
+
+/** Japanese words I know (status known, and "I know the N most common"), folded: their furigana waits for a tap. */
+export function useKnownWords(lang: Lang) {
+  const s = useAppState();
+  const words = s.words;
+  const top = s.settings.lang.ja.knownTop ?? 0;
+  return useMemo(() => {
+    if (lang !== "ja") return NONE;
+    const out = new Set<string>();
+    for (const w of words) if (w.lang === "ja" && !w.deletedAt && w.status === "known") out.add(fold("ja", w.lemma));
+    const f = top > 0 ? getFreq("ja") : undefined;
+    if (f) for (const l of f.lemmas.slice(0, top)) out.add(fold("ja", l));
+    return out;
+  }, [lang, words, top]);
+}
+
 export function useDisplay(lang: Lang) {
   const s = useAppState().settings.lang[lang];
   const known = useKnownKanji();
-  return { furigana: s.furigana, harakat: s.harakat, translit: s.translit, known };
+  const knownWords = useKnownWords(lang);
+  return { furigana: s.furigana, harakat: s.harakat, translit: s.translit, known, knownWords };
 }
 
 export type Display = ReturnType<typeof useDisplay>;
@@ -25,13 +44,22 @@ function Ruby({ text, rt, under }: { text: string; rt?: string; under?: boolean 
   return <ruby className={under ? "under" : undefined}>{text}<rp>(</rp><rt>{rt}</rt><rp>)</rp></ruby>;
 }
 
-/** One word or phrase, e.g. a card's front. */
-export function Term({ lang, text, reading, translit, d, forceReading, className }: {
-  lang: Lang; text: string; reading?: string; translit?: string; d: Display; forceReading?: boolean; className?: string;
+/** Furigana over a Japanese word; `peek`: the reading is there but hidden until the word is tapped (tap again hides it). */
+function Furigana({ text, reading, peek }: { text: string; reading: string; peek: boolean }) {
+  const [open, setOpen] = useState(false);
+  const parts = furiganaParts(text, reading).map((p, i) => <Ruby key={i} text={p.text} rt={p.rt} />);
+  if (!peek) return <>{parts}</>;
+  return <span className={`peek${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)}>{parts}</span>;
+}
+
+/** One word or phrase, e.g. a card's front. `peek`: a word I know, its furigana on tap. */
+export function Term({ lang, text, reading, translit, d, forceReading, peek, className }: {
+  lang: Lang; text: string; reading?: string; translit?: string; d: Display; forceReading?: boolean; peek?: boolean; className?: string;
 }) {
   let body: ReactNode = text;
-  if (lang === "ja" && reading && (forceReading || needsFurigana(text, d.furigana, d.known))) {
-    body = furiganaParts(text, reading).map((p, i) => <Ruby key={i} text={p.text} rt={p.rt} />);
+  const fm = lang !== "ja" || !reading ? "none" : peek ? "peek" : forceReading ? "show" : furiganaMode(text, text, d.furigana, d.known, d.knownWords);
+  if (fm !== "none") {
+    body = <Furigana text={text} reading={reading!} peek={fm === "peek"} />;
   } else if (lang === "ar" && !d.harakat) {
     body = stripHarakat(text);
   } else if (lang === "ru" && !d.harakat) {
@@ -47,8 +75,9 @@ export function Term({ lang, text, reading, translit, d, forceReading, className
 
 /** Render one token (no wrapper). */
 export function TokenText({ lang, tok, d }: { lang: Lang; tok: Token; d: Display }) {
-  if (lang === "ja" && tok.r && needsFurigana(tok.t, d.furigana, d.known)) {
-    return <>{furiganaParts(tok.t, tok.r).map((p, i) => <Ruby key={i} text={p.text} rt={p.rt} />)}</>;
+  if (lang === "ja" && tok.r) {
+    const fm = furiganaMode(tok.t, tok.l, d.furigana, d.known, d.knownWords);
+    if (fm !== "none") return <Furigana text={tok.t} reading={tok.r} peek={fm === "peek"} />;
   }
   if (lang === "ar") {
     const t = d.harakat ? tok.t : stripHarakat(tok.t);

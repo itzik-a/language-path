@@ -2,6 +2,7 @@
    Kanji page. */
 import type { ReactNode } from "react";
 import { kunParts, type KanjiInfo } from "../lib/kanji";
+import { fold } from "../lib/langs";
 import { speak } from "../lib/speech";
 import { sayWord } from "../lib/words";
 import { live } from "../state/actions";
@@ -65,8 +66,8 @@ export function KanjiFacts({ x, means = true }: { x: KanjiInfo; means?: boolean 
           {ex.map((e) => (
             <li key={e.w}>
               <button type="button" className="kanji-ex-row" onClick={() => void speak(e.r, "ja")} aria-label={`Hear ${e.w}`}>
-                <Term lang="ja" text={e.w} reading={e.r} d={{ ...d, furigana: "all" }} forceReading className="kanji-ex-term" />
-                <span className="kanji-ex-gloss">{e.g}{e.mine && <span className="tag">your word</span>}</span>
+                <Term lang="ja" text={e.w} reading={e.r} d={{ ...d, furigana: "all" }} forceReading peek={d.knownWords.has(fold("ja", e.w))} className="kanji-ex-term" />
+                <span className="kanji-ex-gloss">{e.g}</span>
                 <IconSpeaker width={18} height={18} className="chev" />
               </button>
             </li>

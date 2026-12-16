@@ -1,6 +1,6 @@
 /* Furigana for a Japanese token: the reading goes over the kanji only, kana around them stays plain.
    食べます + たべます → [食|た] べます ; お茶 + おちゃ → お [茶|ちゃ] */
-import { hasKanji, kataToHira } from "./langs";
+import { fold, hasKanji, kataToHira } from "./langs";
 
 export type Part = { text: string; rt?: string };
 
@@ -26,6 +26,16 @@ export function needsFurigana(surface: string, mode: "unknown" | "all" | "none",
   if (mode === "none" || !hasKanji(surface)) return false;
   if (mode === "all") return true;
   return [...surface].some((c) => hasKanji(c) && !known.has(c));
+}
+
+/** How a token's furigana shows: "show"; "peek" = hidden until tapped (a word I know, or every kanji in it known);
+    "none" (no kanji, or furigana off). */
+export function furiganaMode(surface: string, lemma: string | undefined, mode: "unknown" | "all" | "none", knownKanji: Set<string>, knownWords: Set<string>): "show" | "peek" | "none" {
+  if (mode === "none" || !hasKanji(surface)) return "none";
+  if (mode === "all") return "show";
+  if (!needsFurigana(surface, mode, knownKanji)) return "peek";
+  if (knownWords.has(fold("ja", lemma ?? surface)) || knownWords.has(fold("ja", surface))) return "peek";
+  return "show";
 }
 
 /** The reading of a lemma, from a conjugated surface and its reading: 飲みます (のみます) → 飲む → のむ. */

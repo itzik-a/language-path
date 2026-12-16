@@ -243,3 +243,17 @@ describe("today's progress", () => {
     expect(soon.later).toBe(new Date().getHours() === 23 && new Date().getMinutes() >= 50 ? 0 : 1);
   });
 });
+
+import { furiganaMode } from "../src/lib/furigana";
+describe("furigana", () => {
+  const none = new Set<string>();
+  it("hides a known word's reading until tapped, shows the rest", () => {
+    expect(furiganaMode("自転車", "自転車", "unknown", none, new Set(["自転車"]))).toBe("peek");
+    expect(furiganaMode("自由", "自由", "unknown", none, new Set(["自転車"]))).toBe("show");
+    expect(furiganaMode("自由", "自由", "unknown", new Set(["自", "由"]), none)).toBe("peek");
+    expect(furiganaMode("食べました", "食べる", "unknown", none, new Set(["食べる"]))).toBe("peek");
+    expect(furiganaMode("自由", "自由", "all", none, new Set(["自由"]))).toBe("show");
+    expect(furiganaMode("自由", "自由", "none", none, none)).toBe("none");
+    expect(furiganaMode("たべる", "たべる", "unknown", none, none)).toBe("none");
+  });
+});
