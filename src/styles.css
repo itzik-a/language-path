@@ -1053,5 +1053,22 @@ button.back { border: 0; background: none; color: var(--accent); font: inherit; 
   .chip .key-hint, .text-btn .key-hint, .seg .key-hint, .back .key-hint { margin-inline-start: 6px; }
 }
 
+/* the ? sheet: every shortcut, this screen's first (components/KeysSheet.tsx) */
+.keys-link { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .side-foot { display: flex; align-items: center; gap: 4px; }
+  .side-foot .sync { flex: 1; min-width: 0; width: auto; }
+  .keys-link { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+  .keys-link:hover { background: var(--surface-2); color: var(--ink); }
+  .keys-link kbd { background: none; color: inherit; }
+}
+.keys-sheet { display: grid; gap: 16px; }
+.keys-group { display: grid; gap: 6px; }
+.keys-group h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .92rem; }
+.keys-group.here { margin: 0 -12px; padding: 12px; border-radius: var(--radius-sm); background: var(--accent-soft); }
+.keys-group dl { display: grid; gap: 5px; }
+.keys-row { display: grid; grid-template-columns: 8.5em 1fr; gap: 10px; align-items: baseline; font-size: .86rem; }
+.keys-row dt { display: flex; flex-wrap: wrap; gap: 3px; }
+
 /* a word's page: previous / next word in the list */
 .word-nav { gap: 4px; align-items: center; }

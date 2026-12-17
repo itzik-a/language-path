@@ -2,6 +2,8 @@ import { useState, type ComponentType, type SVGProps } from "react";
 import { IconRead, IconSettings, IconTalk, IconToday, IconWords } from "./components/Icons";
 import { LangSwitch } from "./components/LangSwitch";
 import { SettingsSheet } from "./components/SettingsSheet";
+import { KeysSheet } from "./components/KeysSheet";
+import { useKeys } from "./lib/keys";
 import { DataPill, dotClass } from "./components/SyncSection";
 import { useSyncStatus } from "./state/sync";
 import { Toast } from "./components/Toast";
@@ -33,6 +35,12 @@ export function App() {
   const { view, sub } = useRoute();
   const lang = useLang();
   const [settings, setSettings] = useState(false);
+  const [keys, setKeys] = useState(false);
+  useKeys((e, typing) => {
+    if (typing || e.key !== "?") return;
+    setKeys(true);
+    return true;
+  });
   const sync = useSyncStatus();
   const tab = tabOf(view);
   const full = view === "review";
@@ -56,6 +64,7 @@ export function App() {
         </nav>
         <div className="side-foot">
           <DataPill onOpen={() => setSettings(true)} />
+          <button type="button" className="keys-link" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setKeys(true)}><kbd>?</kbd></button>
         </div>
       </aside>
 
@@ -79,6 +88,7 @@ export function App() {
 
       <Toast />
       {settings && <SettingsSheet onClose={() => setSettings(false)} />}
+      {keys && <KeysSheet view={view} sub={sub} onClose={() => setKeys(false)} />}
 
       {!full && (
         <nav className="tabbar" aria-label="Sections">

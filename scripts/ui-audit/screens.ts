@@ -301,6 +301,20 @@ const base: Screen[] = [
     })`);
     if (ok.length) fail("Not reachable in the sidebar: " + ok.join(", "));
   } },
+  { id: "keys-sheet", name: "Keyboard shortcuts: ? opens them, this screen's first; ? again closes (Mac)", hash: "#review", on: ["mac"], bottom: false, steps: async ({ p, fail }) => {
+    if (await p.eval<boolean>(`document.activeElement?.tagName === "INPUT"`)) {
+      await p.key("?", 8); await sleep(300);
+      if (await p.eval<boolean>(`!!document.querySelector("dialog[open]")`)) return fail("? opened the shortcuts while typing an answer");
+      await p.key("Escape"); // leaves the answer box
+    }
+    await p.key("?", 8); await sleep(500);
+    if (!(await p.eval<boolean>(`!!document.querySelector("dialog[open] .keys-sheet")`))) return fail("? didn't open the shortcuts");
+    if ((await p.eval<string>(`document.querySelector("dialog[open] .keys-group.here h3")?.textContent ?? ""`)).indexOf("Review") !== 0) fail("Review's shortcuts aren't first");
+    await p.key("?", 8); await sleep(500);
+    if (await p.eval<boolean>(`!!document.querySelector("dialog[open]")`)) fail("? again didn't close them");
+    if (!(await p.tap(".side-foot .keys-link"))) return fail("No shortcuts button in the sidebar");
+    await sleep(500);
+  } },
   // ── settings ──
   { id: "settings", name: "Settings", hash: "#today", steps: settings, bottom: false, core: true },
   ...(["Voice", "Claude", "Sync", "Look"] as const).flatMap((tab) => {
