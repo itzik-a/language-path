@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decrypt, deriveKey, encrypt, newSalt, readEnvelope } from "../src/lib/crypto";
 import { merge, serialize } from "../src/lib/merge";
-import { defaults } from "../src/state/store";
+import { defaults, normalize } from "../src/state/store";
 
 describe("encryption", () => {
   it("round-trips gzip-compressed text and rejects a wrong passphrase", async () => {
@@ -33,5 +33,30 @@ describe("merge", () => {
     const a = defaults(), b = defaults();
     b.words[0] = { ...b.words[0], deletedAt: 5, updatedAt: 5 };
     expect(merge(a, b).words.find((w) => w.id === b.words[0].id)!.deletedAt).toBe(5);
+  });
+});
+
+describe("a lesson's exercises through the gist", () => {
+  const drills = Array.from({ length: 12 }, (_, i) => ({ id: `mj0abc12-${i + 1}`, sentence: "To ___.", base: "", hint: "", answer: `x${i + 1}`, alts: [], tr: "", why: "" }));
+  const withLesson = (ds: typeof drills) => {
+    const s = defaults();
+    s.lessons = [{ id: "g_pl-acc", updatedAt: 1, lang: "pl", topic: "pl-acc", intro: [], tables: [], examples: [], compare: "", mistakes: [], drills: ds, model: "m", writtenOn: "2026-12-01" }];
+    return s;
+  };
+  const order = (s: ReturnType<typeof defaults>) => s.lessons[0].drills.map((d) => d.id);
+
+  it("keep their order (easy to harder) after a round trip", () => {
+    const s = withLesson(drills);
+    expect(order(normalize(JSON.parse(serialize(s))))).toEqual(drills.map((d) => d.id));
+  });
+  it("come back in order when an older copy sorted them by id (1, 10, 11, 12, 2…)", () => {
+    const scrambled = [...drills].sort((a, b) => (a.id < b.id ? -1 : 1));
+    expect(scrambled[1].id).toBe("mj0abc12-10");
+    expect(order(normalize(withLesson(scrambled)))).toEqual(drills.map((d) => d.id));
+  });
+  it("keep \"More exercises\" after the lesson's own", () => {
+    const more = [{ ...drills[0], id: "mj0abd99-1" }, { ...drills[0], id: "mj0abd99-2" }];
+    const all = [...drills, ...more];
+    expect(order(normalize(withLesson([...all].reverse())))).toEqual(all.map((d) => d.id));
   });
 });

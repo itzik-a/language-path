@@ -2,7 +2,7 @@
    (Russian) and transliteration under the words (Arabic: from the word or token; Greek, Russian: worked out on the device). */
 import { useMemo, useState, type ReactNode } from "react";
 import { furiganaMode, furiganaParts } from "../lib/furigana";
-import { getFreq } from "../lib/freq";
+import { useFreq } from "../lib/freq";
 import { autoTranslit, fold, LANG, stripHarakat, stripStress } from "../lib/langs";
 import { useAppState } from "../state/store";
 import type { Lang, Sentence, Token } from "../types";
@@ -20,14 +20,15 @@ export function useKnownWords(lang: Lang) {
   const s = useAppState();
   const words = s.words;
   const top = s.settings.lang.ja.knownTop ?? 0;
+  // the list is needed only for "the N most common": loaded then, and the set is made again once it's there
+  const f = useFreq("ja", lang === "ja" && top > 0);
   return useMemo(() => {
     if (lang !== "ja") return NONE;
     const out = new Set<string>();
     for (const w of words) if (w.lang === "ja" && !w.deletedAt && w.status === "known") out.add(fold("ja", w.lemma));
-    const f = top > 0 ? getFreq("ja") : undefined;
-    if (f) for (const l of f.lemmas.slice(0, top)) out.add(fold("ja", l));
+    if (f && top > 0) for (const l of f.lemmas.slice(0, top)) out.add(fold("ja", l));
     return out;
-  }, [lang, words, top]);
+  }, [lang, words, top, f]);
 }
 
 export function useDisplay(lang: Lang) {

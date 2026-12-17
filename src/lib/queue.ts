@@ -5,7 +5,7 @@
      build-up cards have their own daily caps (kanji: the "new kanji a day" setting, which also tops them up).
    - When nothing else is left, a learning step due within 20 minutes is shown early. */
 import type { AppState, Card, Lang } from "../types";
-import { DAY, endOfToday, today, ymd } from "./dates";
+import { addDays, endOfToday, startOfToday, today, ymd } from "./dates";
 
 export const SCRIPT_NEW_PER_DAY = 12;
 /** Sentence listening cards from the listening check: at most this many new ones a day. */
@@ -14,7 +14,6 @@ export const HEAR_NEW_PER_DAY = 10;
 export const SPEAK_NEW_PER_DAY = 10;
 const AHEAD_MS = 20 * 60_000;
 
-const startOfToday = () => endOfToday() - DAY + 1;
 const reviewedToday = (c: Card, since: number) => c.log.some(([t]) => t >= since);
 
 export function activeCards(s: AppState, lang: Lang): Card[] {
@@ -123,11 +122,13 @@ export function newWordsLeft(s: AppState, lang: Lang): number {
 /** Reviews due on each of the next `days` days (index 0 = today, including overdue). */
 export function forecast(s: AppState, lang: Lang, days = 14): number[] {
   const out = Array(days).fill(0);
-  const t0 = startOfToday();
+  const t0 = startOfToday(), t = today();
+  // by calendar day, not 24-hour steps (a day the clocks change is 23 or 25 hours long)
+  const index = new Map(Array.from({ length: days }, (_, i) => [addDays(t, i), i]));
   for (const c of activeCards(s, lang)) {
     if (c.srs.state === 0) continue;
-    const i = Math.max(0, Math.floor((c.srs.due - t0) / DAY));
-    if (i < days) out[i]++;
+    const i = c.srs.due < t0 ? 0 : index.get(dayOf(c.srs.due));
+    if (i !== undefined) out[i]++;
   }
   return out;
 }

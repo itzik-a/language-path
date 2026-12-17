@@ -5,6 +5,8 @@ export const today = () => ymd(new Date());
 export const addDays = (date: string, n: number) => { const d = new Date(date + "T12:00:00"); d.setDate(d.getDate() + n); return ymd(d); };
 /** End of the local day (ms): cards due before it count as due today. */
 export const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime(); };
+/** Local midnight that started today (ms). Not endOfToday() - DAY: the days the clocks change are 23 or 25 hours long. */
+export const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 export const DAY = 86_400_000;
 
 export function ago(t: number): string {

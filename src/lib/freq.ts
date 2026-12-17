@@ -131,9 +131,10 @@ export function loadFreq(lang: Lang): Promise<Freq | undefined> {
 /** The list if it's loaded already (no waiting). */
 export const getFreq = (lang: Lang) => cache.get(lang);
 
-/** The list for a component: undefined until it has loaded, then it re-renders. */
-export function useFreq(lang: Lang): Freq | undefined {
+/** The list for a component: undefined until it has loaded, then it re-renders. `load` false: only once something else
+    has loaded it. */
+export function useFreq(lang: Lang, load = true): Freq | undefined {
   const f = useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => cache.get(lang));
-  useEffect(() => { void loadFreq(lang); }, [lang]);
+  useEffect(() => { if (load) void loadFreq(lang); }, [lang, load]);
   return f;
 }

@@ -43,14 +43,18 @@ export function merge(local: AppState, remote: AppState): AppState {
   };
 }
 
-/** JSON with object keys sorted and lists in id order, so two copies with the same content compare equal. */
+const isItemList = (x: unknown): x is { id: string }[] =>
+  Array.isArray(x) && x.length > 0 && x.every((i) => i && typeof i === "object" && typeof (i as { id?: unknown }).id === "string");
+
+/** JSON with object keys sorted and the state's lists (words, cards…) in id order, so two copies with the same content
+    compare equal. Only those top-level lists: inside an item the order means something (a lesson's exercises go from
+    easy to harder, and their ids "<time>-10" would sort before "<time>-2"). */
 export function serialize(v: unknown): string {
-  return JSON.stringify(v, (_k, x: unknown) => {
-    if (Array.isArray(x) && x.length && x.every((i) => i && typeof i === "object" && typeof (i as { id?: unknown }).id === "string")) {
-      return [...x].sort((a, b) => ((a as { id: string }).id < (b as { id: string }).id ? -1 : 1));
-    }
-    return x && typeof x === "object" && !Array.isArray(x)
+  const top = v && typeof v === "object" && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, isItemList(x) ? [...x].sort((a, b) => (a.id < b.id ? -1 : 1)) : x]))
+    : v;
+  return JSON.stringify(top, (_k, x: unknown) =>
+    x && typeof x === "object" && !Array.isArray(x)
       ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : x;
-  });
+      : x);
 }

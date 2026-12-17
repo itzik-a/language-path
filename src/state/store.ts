@@ -5,7 +5,7 @@ import { openDB, type IDBPDatabase } from "idb";
 import { useSyncExternalStore } from "react";
 import { seedBuilds } from "../data/builds";
 import { defaultSettings, seedState } from "../data/seed";
-import { LANGS, type AppState, type LangSettings, type Settings } from "../types";
+import { LANGS, type AppState, type Drill, type LangSettings, type Settings } from "../types";
 
 export type { AppState };
 
@@ -35,6 +35,17 @@ function withSeeds<T extends { id: string }>(have: T[], seeds: T[]): T[] {
   return missing.length ? [...have, ...missing] : have;
 }
 
+/** A lesson's exercises in the order they were written (ids "<time>-<n>": src/lib/claude.ts cleanDrills). Copies synced
+    before 2026-12-17 had them sorted by id through the gist (1, 10, 11, 12, 2…), so practice no longer went from
+    easy to harder; this puts them back. Left as they are if any id has another shape. */
+function drillOrder(ds: Drill[]): Drill[] {
+  const keys = ds.map((d) => /^([0-9a-z]+)-(\d+)$/.exec(d.id));
+  if (keys.some((k) => !k)) return ds;
+  const at = (i: number) => [parseInt(keys[i]![1], 36), Number(keys[i]![2])];
+  const idx = ds.map((_, i) => i).sort((a, b) => { const [ta, na] = at(a), [tb, nb] = at(b); return ta - tb || na - nb; });
+  return idx.every((x, i) => x === i) ? ds : idx.map((i) => ds[i]);
+}
+
 export function normalize(s: unknown): AppState {
   const d = defaults();
   if (!s || typeof s !== "object") return d;
@@ -46,7 +57,7 @@ export function normalize(s: unknown): AppState {
     texts: withSeeds(arr(x.texts, d.texts), d.texts),
     chats: arr(x.chats, d.chats),
     days: arr(x.days, d.days),
-    lessons: arr(x.lessons, d.lessons),
+    lessons: arr(x.lessons, d.lessons).map((l) => (Array.isArray(l.drills) ? { ...l, drills: drillOrder(l.drills) } : l)),
     gcards: arr(x.gcards, d.gcards).map((c) => ({ ...c, log: Array.isArray(c.log) ? c.log : [] })),
     builds: seedBuilds(arr(x.builds, d.builds)),
     usage: arr(x.usage, d.usage),
