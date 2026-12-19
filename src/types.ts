@@ -89,6 +89,8 @@ export interface Card extends Item {
   srs: Srs;
   /** reviews: [time in ms, rating 1–4] */
   log: [number, number][];
+  /** times of reviews taken back with Undo: a sync must not bring them back from a copy that has them */
+  undone?: number[];
   suspended?: boolean;
   /** YYYY-MM-DD the card was created */
   addedOn: string;
@@ -199,6 +201,8 @@ export interface GCard extends Item {
   srs: Srs;
   /** answers: [time in ms, rating 1–4] */
   log: [number, number][];
+  /** times of answers taken back ("Count it as right"): a sync must not bring them back */
+  undone?: number[];
 }
 
 // ── build-up sessions ─────────────────────────────────────────

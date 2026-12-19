@@ -4,6 +4,7 @@
 import { drillsOfChapter, isChapterId } from "../data/forms";
 import { lessonId, topicsFor, type Topic } from "../data/grammar";
 import { today } from "../lib/dates";
+import { takeBack } from "../lib/merge";
 import { newSrs, review, type Grade } from "../lib/srs";
 import type { AppState, Drill, GCard, Lang, Lesson } from "../types";
 import { live } from "./actions";
@@ -60,8 +61,9 @@ export function regradeDrill(lang: Lang, topic: string, drill: string, before: G
   update((s) => {
     const i = s.gcards.findIndex((x) => x.id === id);
     if (i < 0) return;
-    if (before) s.gcards[i] = { ...before, updatedAt: Date.now() };
-    else s.gcards.splice(i, 1);
+    const now = Date.now();
+    // the card as it was (new, if this was its first answer), with the answer taken back remembered for syncs
+    s.gcards[i] = takeBack(s.gcards[i], before, () => ({ id, updatedAt: now, lang, topic, drill, srs: newSrs(now), log: [] }), now);
   });
   answerDrill(lang, topic, drill, g);
 }

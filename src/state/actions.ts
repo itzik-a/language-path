@@ -3,6 +3,7 @@ import { costUsd, monthOf, type TokenCounts } from "../lib/cost";
 import { today } from "../lib/dates";
 import { getPrefs } from "../lib/prefs";
 import { newWordsLeft } from "../lib/queue";
+import { takeBack } from "../lib/merge";
 import { newSrs, review, type Grade } from "../lib/srs";
 import { showToast } from "../lib/toast";
 import { lemmaReading } from "../lib/furigana";
@@ -247,12 +248,12 @@ export function undoGrade(prev: Card) {
       s.settings.updatedAt = now;
     }
     // the answer being undone added the word's "say" card (recognition got solid): take that out again
-    const at = cur?.log.at(-1)?.[0];
+    const at = cur?.log.filter(([t]) => !prev.log.some(([p]) => p === t)).at(-1)?.[0];
     if (prev.kind === "recog" && prev.wordId && at) {
       const say = s.cards.find((x) => x.id === cardId(prev.wordId!, "say"));
       if (say && !say.deletedAt && !say.log.length && say.updatedAt === at) { say.deletedAt = now; say.updatedAt = now; }
     }
-    if (i >= 0) s.cards[i] = { ...prev, updatedAt: now };
+    if (cur) s.cards[i] = takeBack(cur, prev, () => prev, now);
     bumpDay(s, prev.lang, { reviews: -1 });
   });
 }

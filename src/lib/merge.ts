@@ -1,7 +1,8 @@
 /* Merging two copies of the state (this device and the gist). Type-only imports, so it can be tested alone.
    - every list: per item, the newer `updatedAt` wins (soft deletes win the same way)
    - cards and grammar drills (gcards): the winner also gets every review either copy has (logs unioned by time),
-     so two devices reviewing offline lose no history
+     so two devices reviewing offline lose no history; but not an answer that was taken back (Undo, "Count it as
+     right"): its time is in `undone`, unioned too
    - build-up sessions: per item like lessons (where I stopped goes with it)
    - usage (Claude calls and cost): per month and device, so only that device ever changes its record
    - settings: the copy with the newer `settings.updatedAt` */
@@ -19,11 +20,27 @@ function byId<T extends { id: string; updatedAt: number }>(a: T[], b: T[], join?
   return [...out.values()];
 }
 
-function joinCards<C extends Pick<Card, "log">>(win: C, lose: C): C {
-  if (!lose.log.length) return win;
+type Logged = Pick<Card, "log" | "undone">;
+const undoneOf = (c: Logged): number[] => (Array.isArray(c.undone) ? c.undone : []);
+
+function joinCards<C extends Logged>(win: C, lose: C): C {
+  const undone = [...new Set([...undoneOf(win), ...undoneOf(lose)])].sort((a, b) => a - b);
+  const gone = new Set(undone);
   const seen = new Set(win.log.map(([t]) => t));
-  const extra = lose.log.filter(([t]) => !seen.has(t));
-  return extra.length ? { ...win, log: [...win.log, ...extra].sort((p, q) => p[0] - q[0]) } : win;
+  const extra = lose.log.filter(([t]) => !seen.has(t) && !gone.has(t));
+  const kept = win.log.filter(([t]) => !gone.has(t));
+  if (!extra.length && kept.length === win.log.length && undone.length === undoneOf(win).length) return win;
+  return { ...win, log: [...kept, ...extra].sort((p, q) => p[0] - q[0]), ...(undone.length ? { undone } : {}) };
+}
+
+/** Taking an answer back (Undo, "Count it as right"): the card as it was (`prev`, or `fresh` when there was none),
+    with the answer's time added to `undone`, so a sync doesn't bring it back from a copy that still has it (logs are
+    unioned). The answer is the newest one `cur` has that `prev` doesn't. */
+export function takeBack<C extends Logged & { updatedAt: number }>(cur: C, prev: C | undefined, fresh: () => C, now: number): C {
+  const had = new Set(prev?.log.map(([t]) => t));
+  const mine = cur.log.filter(([t]) => !had.has(t)).map(([t]) => t);
+  const undone = [...new Set([...undoneOf(prev ?? cur), ...undoneOf(cur), ...(mine.length ? [Math.max(...mine)] : [])])].sort((a, b) => a - b);
+  return { ...(prev ?? fresh()), updatedAt: now, ...(undone.length ? { undone } : {}) };
 }
 
 export function merge(local: AppState, remote: AppState): AppState {
