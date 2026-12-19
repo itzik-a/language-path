@@ -13,6 +13,7 @@ import { StylePicker, ThemePicker } from "./ThemePicker";
 import { BackupSection, SyncSection } from "./SyncSection";
 import { ClaudeSection } from "./ClaudeSection";
 import { GoogleSection } from "./GoogleSection";
+import { ServerSection } from "./ServerSection";
 import { Field, Seg, Select, Sheet, Stepper, Switch } from "./ui";
 
 const SAMPLE: Record<Lang, string> = {
@@ -54,7 +55,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       <Seg label="Settings section" className="full settings-tabs" value={tab} onChange={pick} options={TABS} />
       {tab === "study" && <LangSection lang={lang} />}
       {tab === "voice" && <><VoiceSection lang={lang} /><GoogleSection /></>}
-      {tab === "claude" && <ClaudeSection />}
+      {tab === "claude" && <><ClaudeSection /><ServerSection /></>}
       {tab === "sync" && <><SyncSection /><BackupSection /></>}
       {tab === "look" && (
         <section className="dlg-section" aria-labelledby="theme-title">

@@ -46,6 +46,9 @@ function drillOrder(ds: Drill[]): Drill[] {
   return idx.every((x, i) => x === i) ? ds : idx.map((i) => ds[i]);
 }
 
+/** An ended job's record is kept this long (its answer is on the server for three days). */
+const JOB_KEEP_MS = 14 * 864e5;
+
 export function normalize(s: unknown): AppState {
   const d = defaults();
   if (!s || typeof s !== "object") return d;
@@ -61,6 +64,7 @@ export function normalize(s: unknown): AppState {
     gcards: arr(x.gcards, d.gcards).map((c) => ({ ...c, log: Array.isArray(c.log) ? c.log : [] })),
     builds: seedBuilds(arr(x.builds, d.builds)),
     usage: arr(x.usage, d.usage),
+    jobs: arr(x.jobs, d.jobs ?? []).filter((j) => j.state === "running" || j.startedAt > Date.now() - JOB_KEEP_MS),
     settings: normSettings(x.settings),
     updatedAt: x.updatedAt || 0,
   };

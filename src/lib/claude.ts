@@ -44,36 +44,75 @@ function explain(e: unknown): ClaudeError {
   return new ClaudeError((e as Error)?.message || "Something went wrong.");
 }
 
-/** One structured request. `model` overrides the one in Settings (grammar always uses Opus: a wrong ending in a
-    table teaches the wrong thing). `stream` for long answers: the SDK refuses a non-streamed request whose
-    max_tokens could take over 10 minutes. */
-export async function ask<S extends z.ZodType>(schema: S, opts: {
+export type AskOpts = {
   system: string; user: string; effort?: "low" | "medium" | "high"; maxTokens?: number; history?: Anthropic.Beta.BetaMessageParam[];
   model?: Model; stream?: boolean;
   /** cache the system prompt (5 minutes): for jobs that send the same long one again and again, like a chat's turns */
   cache?: boolean;
-}): Promise<z.infer<S>> {
+};
+
+/** The request for one job (the SDK's params; `betas` go in the anthropic-beta header). */
+function paramsFor<S extends z.ZodType>(schema: S, opts: AskOpts) {
   const model = opts.model ?? getPrefs().model;
   const withFallback = model !== "claude-haiku-5-5";
+  return {
+    model,
+    max_tokens: opts.maxTokens ?? 16000,
+    ...(withFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+    system: opts.cache ? [{ type: "text" as const, text: opts.system, cache_control: { type: "ephemeral" as const } }] : opts.system,
+    messages: [...(opts.history ?? []), { role: "user" as const, content: opts.user }],
+    output_config: { format: betaZodOutputFormat(schema), effort: opts.effort ?? "low" },
+  };
+}
+
+type Answered = { model?: string; usage: Parameters<typeof recordUsage>[1]; stop_reason: string | null };
+
+/** Every answer is billed, refused or cut off too: counted first (counting must never break the job), then checked. */
+function settle(res: Answered, model: string) {
+  try { recordUsage(res.model || model, res.usage); } catch (e) { console.warn("[claude] usage not recorded", e); }
+  if (res.stop_reason === "refusal") throw new ClaudeError("Claude declined this one. Try different wording.");
+  if (res.stop_reason === "max_tokens") throw new ClaudeError("The answer was too long and got cut off. Try something shorter.");
+}
+
+/** One structured request. `model` overrides the one in Settings (grammar always uses Opus: a wrong ending in a
+    table teaches the wrong thing). `stream` for long answers: the SDK refuses a non-streamed request whose
+    max_tokens could take over 10 minutes. */
+export async function ask<S extends z.ZodType>(schema: S, opts: AskOpts): Promise<z.infer<S>> {
   try {
-    const params = {
-      model,
-      max_tokens: opts.maxTokens ?? 16000,
-      ...(withFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-      system: opts.cache ? [{ type: "text" as const, text: opts.system, cache_control: { type: "ephemeral" as const } }] : opts.system,
-      messages: [...(opts.history ?? []), { role: "user" as const, content: opts.user }],
-      output_config: { format: betaZodOutputFormat(schema), effort: opts.effort ?? "low" },
-    };
+    const params = paramsFor(schema, opts);
     const res = opts.stream ? await client().beta.messages.stream(params).finalMessage() : await client().beta.messages.parse(params);
-    // every answer is billed, refused or cut off too; counting must never break the job
-    try { recordUsage(res.model || model, res.usage); } catch (e) { console.warn("[claude] usage not recorded", e); }
-    if (res.stop_reason === "refusal") throw new ClaudeError("Claude declined this one. Try different wording.");
-    if (res.stop_reason === "max_tokens") throw new ClaudeError("The answer was too long and got cut off. Try something shorter.");
+    settle(res, params.model);
     if (res.parsed_output == null) throw new ClaudeError("Claude's answer didn't come back in the expected shape. Try again.");
     return res.parsed_output as z.infer<S>;
   } catch (e) {
     throw explain(e);
   }
+}
+
+// ── jobs written on the jobs server (src/state/serverJobs.ts) ─
+
+/** A job's request for the jobs server: the Messages API body as JSON, and its anthropic-beta values. */
+export function serverRequest<S extends z.ZodType>(schema: S, opts: AskOpts): { beta: string[]; request: Record<string, unknown> } {
+  const { betas, ...body } = paramsFor(schema, opts);
+  return { beta: betas ?? [], request: JSON.parse(JSON.stringify(body)) as Record<string, unknown> };
+}
+
+/** The final message as the jobs server keeps it (text blocks, stop reason, model, usage). */
+export interface ServerMessage {
+  model: string;
+  content: { type: string; text?: string }[];
+  stop_reason: string | null;
+  usage: Parameters<typeof recordUsage>[1];
+}
+
+/** A job's answer from the jobs server, counted, checked and parsed like ask()'s. */
+export function serverAnswer<S extends z.ZodType>(schema: S, msg: ServerMessage): z.infer<S> {
+  settle(msg, msg.model);
+  const text = msg.content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+  let parsed: ReturnType<S["safeParse"]> | null = null;
+  try { parsed = schema.safeParse(JSON.parse(text)) as ReturnType<S["safeParse"]>; } catch { /* not JSON */ }
+  if (!parsed?.success) throw new ClaudeError("Claude's answer didn't come back in the expected shape. Try again.");
+  return parsed.data as z.infer<S>;
 }
 
 // ── shared pieces ─────────────────────────────────────────────
@@ -408,9 +447,9 @@ const cleanTable = (t: z.infer<typeof TableZ>): GTable => ({
   title: t.title.trim(), cols: t.cols, rows: t.rows.filter((r) => r.head.trim() || r.cells.some((c) => c.trim())), ...(t.note.trim() ? { note: t.note.trim() } : {}),
 });
 
-/** A grammar lesson for one topic (always Claude Opus 5.5). */
-export async function writeLesson(lang: Lang, topic: Topic, o: { level: string; known: string }) {
-  const r = await ask(LessonZ, {
+/** A grammar lesson's request (always Claude Opus 5.5). */
+function lessonAsk(lang: Lang, topic: Topic, o: { level: string; known: string }): AskOpts {
+  return {
     model: "claude-opus-5-5", effort: "high", maxTokens: 64000, stream: true,
     system: grammarSystem(lang, o.level),
     user: [
@@ -419,7 +458,10 @@ export async function writeLesson(lang: Lang, topic: Topic, o: { level: string; 
       `Words the learner knows (use them in examples and exercises where you can): ${o.known || "(very few yet)"}`,
       "Exercises: each tests one form from the lesson; vary persons, genders, numbers and verbs; never two with the same answer.",
     ].join("\n"),
-  });
+  };
+}
+
+function lessonResult(lang: Lang, r: z.infer<typeof LessonZ>) {
   return {
     intro: r.intro.map((p) => p.trim()).filter(Boolean),
     tables: r.tables.map(cleanTable),
@@ -433,6 +475,13 @@ export async function writeLesson(lang: Lang, topic: Topic, o: { level: string; 
     drills: cleanDrills(r.drills),
   };
 }
+
+/** A grammar lesson for one topic (always Claude Opus 5.5). */
+export async function writeLesson(lang: Lang, topic: Topic, o: { level: string; known: string }) {
+  return lessonResult(lang, await ask(LessonZ, lessonAsk(lang, topic, o)));
+}
+export const lessonJob = (lang: Lang, topic: Topic, o: { level: string; known: string }) => serverRequest(LessonZ, lessonAsk(lang, topic, o));
+export const lessonFromServer = (lang: Lang, msg: ServerMessage) => lessonResult(lang, serverAnswer(LessonZ, msg));
 
 const MoreDrillsZ = z.object({ drills: z.array(DrillZ).describe("new exercises, none repeating one the learner already has") });
 
@@ -506,9 +555,11 @@ const BUILD_BRIDGE: Partial<Record<Lang, string>> = {
   pl: "In notes, point out Polish words that look like English or international ones (telefon, kawa) when they help.",
 };
 
-/** One build-up session (always Claude Opus 5.5). `before`: the earlier sessions, oldest first. */
-export async function writeBuild(lang: Lang, o: { level: string; known: string; n: number; before: { n: number; title: string; pieces: string[] }[]; wish: string; topics: Topic[] }) {
-  const r = await ask(BuildZ, {
+type BuildIn = { level: string; known: string; n: number; before: { n: number; title: string; pieces: string[] }[]; wish: string; topics: Topic[] };
+
+/** A build-up session's request (always Claude Opus 5.5). `before`: the earlier sessions, oldest first. */
+function buildAsk(lang: Lang, o: BuildIn): AskOpts {
+  return {
     model: "claude-opus-5-5", effort: "medium", maxTokens: 32000, stream: true,
     system: [
       `You are a teacher of ${LANG[lang].name} writing an audio lesson for one learner. Language: ${LANG_RULES[lang]}`,
@@ -530,8 +581,12 @@ export async function writeBuild(lang: Lang, o: { level: string; known: string; 
       o.wish.trim() ? `The learner would like this session to include: ${o.wish.trim()}` : "",
       `Grammar topic list (for "topics"): ${o.topics.map((t) => `${t.id} = ${t.title}`).join("; ")}`,
     ].filter(Boolean).join("\n"),
-  });
-  const ids = new Set(o.topics.map((t) => t.id));
+  };
+}
+
+/** `topics`: the language's grammar topic ids (others are dropped). */
+function buildResult(lang: Lang, r: z.infer<typeof BuildZ>, topics: string[]) {
+  const ids = new Set(topics);
   const steps: BuildStep[] = r.steps.filter((st) => st.en.trim() && st.answer.trim()).map((st) => ({
     note: st.note.trim(), en: st.en.trim(), answer: st.answer.trim(), alts: st.alts.map((a) => a.trim()).filter(Boolean),
     ...(st.reading.trim() && (lang === "ja" || lang === "ar") ? { reading: st.reading.trim() } : {}),
@@ -540,3 +595,10 @@ export async function writeBuild(lang: Lang, o: { level: string; known: string; 
   if (!steps.length) throw new ClaudeError("Claude's session came back empty. Try again.");
   return { title: r.title.trim(), pieces: r.pieces.map((p) => p.trim()).filter(Boolean), topics: [...new Set(r.topics.filter((t) => ids.has(t)))], steps };
 }
+
+/** One build-up session (always Claude Opus 5.5). */
+export async function writeBuild(lang: Lang, o: BuildIn) {
+  return buildResult(lang, await ask(BuildZ, buildAsk(lang, o)), o.topics.map((t) => t.id));
+}
+export const buildJob = (lang: Lang, o: BuildIn) => serverRequest(BuildZ, buildAsk(lang, o));
+export const buildFromServer = (lang: Lang, msg: ServerMessage, topics: string[]) => buildResult(lang, serverAnswer(BuildZ, msg), topics);

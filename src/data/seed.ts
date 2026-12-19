@@ -49,6 +49,7 @@ export const seedState = (): AppState => ({
   gcards: [],
   builds: structuredClone(SEED_BUILDS),
   usage: [],
+  jobs: [],
   settings: defaultSettings(),
   updatedAt: 0,
 });

@@ -18,11 +18,11 @@ export const lessonOf = (s: AppState, topic: string): Lesson | undefined => s.le
 export const drillsOf = (s: AppState, id: string): Drill[] | undefined => (isChapterId(id) ? drillsOfChapter(id) : lessonOf(s, id)?.drills);
 
 /** Save a (re)written lesson. A rewrite brings new drills; the old drills' progress stays behind, unused. */
-export function saveLesson(lang: Lang, topic: string, body: LessonBody, model: string) {
+export function saveLesson(lang: Lang, topic: string, body: LessonBody, model: string, job?: string) {
   update((s) => {
     const id = lessonId(topic);
     const now = Date.now();
-    const l: Lesson = { id, updatedAt: now, lang, topic, ...body, model, writtenOn: today() };
+    const l: Lesson = { id, updatedAt: now, lang, topic, ...body, model, writtenOn: today(), ...(job ? { job } : {}) };
     const i = s.lessons.findIndex((x) => x.id === id);
     if (i >= 0) s.lessons[i] = l; else s.lessons.push(l);
   });

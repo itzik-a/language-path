@@ -22,10 +22,10 @@ export const nextBuildN = (s: AppState, lang: Lang) => (buildsOf(s, lang).at(-1)
 /** The session to carry on with: the first one not finished (undefined when all are, or there are none). */
 export const currentBuild = (s: AppState, lang: Lang): Build | undefined => buildsOf(s, lang).find((b) => !b.doneAt);
 
-export function saveBuild(lang: Lang, n: number, body: Pick<Build, "title" | "steps" | "pieces" | "topics">, wish: string, model: string): string {
+export function saveBuild(lang: Lang, n: number, body: Pick<Build, "title" | "steps" | "pieces" | "topics">, wish: string, model: string, job?: string): string {
   const id = buildId(lang, n);
   update((s) => {
-    const b: Build = { id, updatedAt: Date.now(), lang, n, ...body, ...(wish.trim() ? { wish: wish.trim() } : {}), at: 0, missed: [], model, writtenOn: today() };
+    const b: Build = { id, updatedAt: Date.now(), lang, n, ...body, ...(wish.trim() ? { wish: wish.trim() } : {}), at: 0, missed: [], model, writtenOn: today(), ...(job ? { job } : {}) };
     s.builds ??= [];
     const i = s.builds.findIndex((x) => x.id === id);
     if (i >= 0) s.builds[i] = b; else s.builds.push(b);

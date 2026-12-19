@@ -15,6 +15,8 @@ import { LEVEL_LABEL, topicById, topicsFor, type Level, type Topic } from "../da
 import { checkForm, type Verdict } from "../lib/check";
 import { LANG } from "../lib/langs";
 import { useJob } from "../lib/jobs";
+import { getPushConfig } from "../lib/push";
+import { startLessonJob, useServerJob, useServerOn } from "../state/serverJobs";
 import { hasClaude } from "../lib/prefs";
 import { href } from "../lib/route";
 import { speak, stopSpeaking } from "../lib/speech";
@@ -139,7 +141,7 @@ function Overview({ lang }: { lang: Lang }) {
 // ── a topic ───────────────────────────────────────────────────
 
 /** Lessons are written in the background of the page (src/lib/jobs.ts), keyed by topic id. */
-const CUT_OFF = "The last try was cut off: the app was closed or reloaded while Claude was still writing. Writing takes a few minutes; keep the app open on this page until the lesson appears.";
+const CUT_OFF = "The last try was cut off: the app was closed or reloaded while Claude was still writing. Writing takes a few minutes; keep the app open on this page until the lesson appears (or set up the jobs server in Settings → Claude, so it goes on with the app closed).";
 
 function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
   const s = useAppState();
@@ -148,19 +150,40 @@ function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
   const p = topicProgress(s, topic.id);
   const mistakes = mistakesByTopic(s, lang).get(topic.id) ?? [];
   const job = useJob(topic.id, CUT_OFF);
-  const { busy, err, setErr } = job;
+  const server = useServerJob(topic.id);
+  const on = useServerOn();
+  const [sending, setSending] = useState(false);
+  const [sendErr, setSendErr] = useState("");
+  const { setErr } = job;
+  const busy = job.busy || sending || !!server.running;
+  const err = sendErr || job.err || server.error;
+  /** what to say while it's written */
+  const note = !busy ? "" : server.running
+    ? (server.here ? `Written on your jobs server (a few minutes): you can close the app or switch apps.${getPushConfig()?.device ? " You'll get a notification when it's ready." : " It's here when you come back."}` : "Being written on your jobs server (started on another device). It shows here once a device with the jobs server set up has collected it.")
+    : "This takes a few minutes. You can go to other pages, but keep the app open: closing it or switching apps stops the writing.";
   const [more, setMore] = useState(false);
   const [pop, setPop] = useState<{ tok: Token; s: Sentence } | null>(null);
   const [story, setStory] = useState(false);
   useEffect(() => () => stopSpeaking(), []);
 
-  const write = () => job.start(async () => {
-    const claude = await import("../lib/claude");
-    const st = getState();
-    const r = await claude.writeLesson(lang, topic, { level: st.settings.lang[lang].level, known: claude.knownList(st, lang, 300) });
-    saveLesson(lang, topic.id, r, "claude-opus-5-5");
-    showToast(`The lesson "${topic.title}" is ready`);
-  }, (msg) => `The lesson "${topic.title}" wasn't written: ${msg}`);
+  const write = () => {
+    setSendErr(""); setErr("");
+    if (on) {
+      setSending(true);
+      startLessonJob(lang, topic.id)
+        .then(() => showToast("Claude is writing the lesson on the server: you can close the app"))
+        .catch((e) => setSendErr(`The lesson wasn't started: ${(e as Error).message}`))
+        .finally(() => setSending(false));
+      return;
+    }
+    job.start(async () => {
+      const claude = await import("../lib/claude");
+      const st = getState();
+      const r = await claude.writeLesson(lang, topic, { level: st.settings.lang[lang].level, known: claude.knownList(st, lang, 300) });
+      saveLesson(lang, topic.id, r, "claude-opus-5-5");
+      showToast(`The lesson "${topic.title}" is ready`);
+    }, (msg) => `The lesson "${topic.title}" wasn't written: ${msg}`);
+  };
   const rewrite = () => {
     if (window.confirm(`Write the "${topic.title}" lesson again?\n\nIt gets new tables, examples and exercises; your practice on the old exercises starts over.`)) write();
   };
@@ -196,7 +219,7 @@ function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
               <p>Claude Opus writes this lesson for your level: an explanation, tables of the forms, examples with words you know, common mistakes and about a dozen exercises. It's written once and kept on all your devices.</p>
               {err && <p className="form-error" role="alert">{err}</p>}
               <button type="button" className="btn primary" disabled={busy} onClick={write}><IconSparkle /> {busy ? "Writing the lesson… (a minute or two)" : "Write the lesson"}</button>
-              {busy && <p className="muted small">This takes a few minutes. You can go to other pages, but keep the app open: closing it or switching apps stops the writing.</p>}
+              {note && <p className="muted small">{note}</p>}
             </>
           ) : (
             <p className="muted">Lessons are written by Claude. Add your Claude API key in Settings → Claude to turn this on.</p>
@@ -285,6 +308,7 @@ function TopicPage({ lang, topic }: { lang: Lang; topic: Topic }) {
           <span className="muted small">Written by Claude Opus 5.5, {lesson.writtenOn}</span>
           <button type="button" className="text-btn" disabled={busy} onClick={rewrite}>{busy ? "Rewriting…" : "Rewrite"}</button>
         </div>
+        {note && <p className="muted small">{note}</p>}
       </section>
 
       {pop && <WordPop lang={lang} tok={pop.tok} sentence={pop.s} onClose={() => setPop(null)} />}

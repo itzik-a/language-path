@@ -190,6 +190,8 @@ export interface Lesson extends Item {
   compare: string;
   mistakes: { wrong: string; right: string; why: string }[];
   drills: Drill[];
+  /** the jobs-server job that wrote it (PLAN.md §7g) */
+  job?: string;
   model: string;
   writtenOn: string;
 }
@@ -245,6 +247,8 @@ export interface Build extends Item {
   writtenOn: string;
   /** shipped with the app (src/data/builds.ts) */
   seeded?: boolean;
+  /** the jobs-server job that wrote it (PLAN.md §7g) */
+  job?: string;
 }
 
 /** Counters for one day, language and device (each device writes its own, so sync never loses counts). */
@@ -273,6 +277,26 @@ export interface Usage extends Item {
   /** prompt tokens this month (cache reads and writes included), and how many of them were cache reads */
   inTok?: number;
   cacheTok?: number;
+}
+
+/** A long Claude job written on the jobs server (PLAN.md §7g, src/state/serverJobs.ts), so it goes on with the app
+    closed. Synced (in the encrypted gist), so any device can collect it; `seal` is the key its answer is sealed with
+    on the server (made for this job only). */
+export interface Job extends Item {
+  kind: "build" | "lesson";
+  lang: Lang;
+  /** what it writes: "build:<lang>" (the next session) or the lesson's topic id */
+  ref: string;
+  /** build: the session's number and the wish it was asked with */
+  n?: number;
+  wish?: string;
+  /** base64url AES-256-GCM key */
+  seal: string;
+  /** the device that started it (prefs.device) */
+  device: string;
+  startedAt: number;
+  state: "running" | "done" | "failed";
+  error?: string;
 }
 
 export interface LangSettings {
@@ -319,6 +343,8 @@ export interface AppState {
   builds: Build[];
   /** Claude usage per month and device (absent in older copies) */
   usage: Usage[];
+  /** jobs on the jobs server (absent in older copies) */
+  jobs?: Job[];
   settings: Settings;
   updatedAt: number;
 }

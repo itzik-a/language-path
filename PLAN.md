@@ -127,6 +127,7 @@ Status 2026-11-23: 1–8 built and live. Checked: phone and desktop widths, ligh
 - ~~Kanji cards (meaning + reading) for kanji met in words.~~ Built 2026-12-07: the 2,311 most used kanji come with the app (KANJIDIC2 + JMdict), new kanji cards each day (5 by default, kanji in my words first, then the most used), and a kanji I know well drops its furigana. See the Kanji bullet in CLAUDE.md.
 - ~~Polish declension tables on noun / adjective pages.~~ Built 2026-11-27 as G3 "All forms" (§7b): on any word's page in every language with a Grammar section, its full declension or conjugation, written by Claude Opus on request and kept on the word.
 - A phone-friendly "hands-free" talk mode (listen → reply → listen) and pronunciation feedback. Planned 2026-12-11: §7f.
+- ~~Long writes (lessons, build-up sessions) that go on with the app closed.~~ Built 2026-12-19: §7g, the jobs server.
 - Import from feed-path (articles in Polish / Japanese / Arabic) into Read.
 - Hosting (2026-12-05, for later; for all my Pages apps, not only this one): move from GitHub Pages to Cloudflare Pages or Netlify (both free and both build from a private repo), then make the repos private. GitHub Pages on a private repo needs a paid plan. The new URL is a new origin, so on each device: reinstall the PWA, and re-enter the Claude / Google keys and the gist token + passphrase (the data comes back from the gist). Update the deploy workflow, the CLAUDE.md Deploy section, and the "never commit a real export (the repo is public)" note.
 
@@ -208,6 +209,30 @@ Milestones:
 - **H3** The mic-heard flags: `spoken` lines (optional field), the recogniser's other guesses, `heard` in the chat-turn schema (tested), flags under my bubble with hear / say again, the review's list and "say" cards.
 
 Status 2026-12-11: H1–H3 built. Still to check on the iPhone: whether the mic opens by itself after the voice (else it falls back to "Tap to talk"), and how often Safari's recogniser gives other guesses. The plan's "Usage shows cache reads" became Settings → Claude's "N% of prompts from the cache".
+
+## 7g. Writing with the app closed: the jobs server (2026-12-19)
+
+Build-up sessions and grammar lessons take Claude a minute to a few minutes, and the writing died with the page: the
+iPhone stops a web page's JavaScript soon after it leaves the screen. The Message Batches API was tried (3c0a3a4) and
+reverted: it refuses browser calls (CORS; checked again 2026-12-19, still "Disallowed CORS origin"). My choice
+(2026-12-19, of a Batch API pass-through vs. a Worker that does the writing): **a Worker that does the writing**, at
+full price and full speed, with a notification when it's done.
+
+- **claude-jobs** (`../claude-jobs`, Cloudflare Worker, https://claude-jobs.knowledge-hub-worker-ia.workers.dev,
+  app `language-path`, key secret `KEY_LANGUAGE_PATH`): one Durable Object per job. It holds the job's inputs (my
+  Claude key, the request, the seal key, push-worker's key) in memory only, calls Claude streamed from its alarm (up
+  to 14 minutes; a refused start on a busy server is tried again after 5 and 20 s), seals the answer (gzip +
+  AES-256-GCM with a key made for that job) and keeps only that, for three days. Then it hands a notification,
+  sealed on my device, to push-worker.
+- In the app: `src/lib/jobServer.ts` (setup line, API, opening the answer), `src/state/serverJobs.ts` (start, collect,
+  `useServerJob`), `Job` records in the synced state (`jobs`, with the seal key: the gist is encrypted), so any of my
+  devices with the server set up can collect a job; the saved session or lesson carries the job's id, so it's saved
+  once. Claude's request and answer go through the same code as in the page (`buildJob` / `buildFromServer`,
+  `lessonJob` / `lessonFromServer` in claude.ts).
+- Notifications: `src/lib/push.ts` (a trimmed copy of Knowledge Hub's), `src/lib/webpush.ts` (copied as is), the
+  push handlers in `public/sw.js`, push-worker app `language-path`. Settings → Claude → "With the app closed" has
+  both setup lines.
+- Without the setup line on a device, writing works as before (in the page, keep it open).
 
 ## 8. Decisions (2026-11-23)
 

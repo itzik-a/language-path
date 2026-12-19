@@ -3,8 +3,9 @@
      launch; falls back to the cached copy if offline or slow (3 s).
    - Same-origin files (hashed JS/CSS, icons): cache first. Hashed names
      change on every build, so a cached file is never stale.
-   - Anything else (the GitHub API, gist raw files, the Claude API) is not touched. */
-const CACHE = "language-path-v1";
+   - Anything else (the GitHub API, gist raw files, the Claude API, the jobs server) is not touched.
+   - Push: "your session is ready" notifications (PLAN.md §7g), at the end. */
+const CACHE = "language-path-v2";
 const PAGE = new URL("./", self.registration.scope).href;
 
 /* On install, cache the current page and the files it references, so the
@@ -59,4 +60,41 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(req.mode === "navigate" ? page(req) : asset(req));
+});
+
+/* Notifications by Web Push (PLAN.md §7g, the same shape as Knowledge Hub's). The payload is sealed for this device
+   and opened by the browser; it's Declarative Web Push JSON ({ web_push: 8030, notification: { title, body,
+   navigate, tag } }), which Safari can show without this code; Chrome and Firefox come here. Every push shows a
+   notification (iOS ends a subscription whose pushes show none). A tap opens the app at the route, never another site. */
+const ICON = new URL("./icons/icon-192.png", self.registration.scope).href;
+const inApp = (url) => typeof url === "string" && url.startsWith(PAGE);
+
+self.addEventListener("push", (e) => {
+  e.waitUntil((async () => {
+    let n = null;
+    try { n = e.data ? JSON.parse(e.data.text()).notification : null; } catch { /* not ours: still show one */ }
+    await self.registration.showNotification(n && typeof n.title === "string" && n.title ? n.title : "Language Path", {
+      body: n && typeof n.body === "string" ? n.body : "",
+      tag: n && typeof n.tag === "string" ? n.tag : undefined,
+      dir: "auto",
+      icon: ICON,
+      data: { navigate: n && inApp(n.navigate) ? n.navigate : PAGE },
+    });
+  })());
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = inApp(e.notification.data && e.notification.data.navigate) ? e.notification.data.navigate : PAGE;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const app = wins.find((c) => c.url.startsWith(PAGE));
+    if (app) {
+      // the open app follows the route itself (src/lib/push.ts listens), so nothing reloads
+      app.postMessage({ kind: "open", url });
+      await app.focus();
+      return;
+    }
+    await self.clients.openWindow(url);
+  })());
 });

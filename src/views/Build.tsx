@@ -9,6 +9,8 @@ import { Key, Seg, Switch, useLocalState } from "../components/ui";
 import { topicById, topicsFor } from "../data/grammar";
 import { spokenMatch, type Spoken } from "../lib/check";
 import { keepAwake, useJob } from "../lib/jobs";
+import { getPushConfig } from "../lib/push";
+import { startBuildJob, useServerJob, useServerOn } from "../state/serverJobs";
 import { isGo, useKeys } from "../lib/keys";
 import { LANG } from "../lib/langs";
 import { canListen, listen, type Listening } from "../lib/listen";
@@ -47,24 +49,45 @@ function NotYet({ lang }: { lang: Lang }) {
 
 // ── the session list ──────────────────────────────────────────
 
-const CUT_OFF = "The last try was cut off: the app was closed or reloaded while Claude was still writing. It takes a minute or two; keep the app open on this page until the session appears.";
+const CUT_OFF = "The last try was cut off: the app was closed or reloaded while Claude was still writing. It takes a minute or two; keep the app open on this page until the session appears (or set up the jobs server in Settings → Claude, so it goes on with the app closed).";
 
-/** Writing the next session (from the list, or from the end of a session). */
+/** Writing the next session (from the list, or from the end of a session): on the jobs server when it's set up on
+    this device (it goes on with the app closed: src/state/serverJobs.ts), else here in the page. */
 function useWriteNext(lang: Lang) {
   const job = useJob(`build:${lang}`, CUT_OFF);
-  const write = (wish: string, open: boolean) => job.start(async () => {
-    const claude = await import("../lib/claude");
-    const st = getState();
-    const n = nextBuildN(st, lang);
-    const r = await claude.writeBuild(lang, {
-      level: st.settings.lang[lang].level, known: claude.knownList(st, lang, 300), n,
-      before: buildsOf(st, lang).map((b) => ({ n: b.n, title: b.title, pieces: b.pieces })), wish, topics: topicsFor(lang),
-    });
-    const id = saveBuild(lang, n, r, wish, "claude-opus-5-5");
-    showToast(`Session ${n} is ready: ${r.title}`);
-    if (open) go("build", id);
-  }, (msg) => `The next session wasn't written: ${msg}`);
-  return { ...job, write };
+  const server = useServerJob(`build:${lang}`);
+  const on = useServerOn();
+  const [sending, setSending] = useState(false);
+  const [sendErr, setSendErr] = useState("");
+  const write = (wish: string, open: boolean) => {
+    setSendErr(""); job.setErr("");
+    if (on) {
+      setSending(true);
+      startBuildJob(lang, wish)
+        .then((n) => showToast(`Claude is writing session ${n} on the server: you can close the app`))
+        .catch((e) => setSendErr(`The next session wasn't started: ${(e as Error).message}`))
+        .finally(() => setSending(false));
+      return;
+    }
+    job.start(async () => {
+      const claude = await import("../lib/claude");
+      const st = getState();
+      const n = nextBuildN(st, lang);
+      const r = await claude.writeBuild(lang, {
+        level: st.settings.lang[lang].level, known: claude.knownList(st, lang, 300), n,
+        before: buildsOf(st, lang).map((b) => ({ n: b.n, title: b.title, pieces: b.pieces })), wish, topics: topicsFor(lang),
+      });
+      const id = saveBuild(lang, n, r, wish, "claude-opus-5-5");
+      showToast(`Session ${n} is ready: ${r.title}`);
+      if (open) go("build", id);
+    }, (msg) => `The next session wasn't written: ${msg}`);
+  };
+  const busy = job.busy || sending || !!server.running;
+  /** what to say while it's written */
+  const note = !busy ? "" : server.running
+    ? (server.here ? `Written on your jobs server: you can close the app or switch apps.${getPushConfig()?.device ? " You'll get a notification when it's ready." : " It's here when you come back."}` : "Being written on your jobs server (started on another device). It shows here once a device with the jobs server set up has collected it.")
+    : "Keep the app open: closing it or switching apps stops the writing. It opens when it's ready.";
+  return { busy, err: sendErr || job.err || server.error, note, write };
 }
 
 function Overview({ lang }: { lang: Lang }) {
@@ -132,7 +155,7 @@ function Overview({ lang }: { lang: Lang }) {
             <button type="button" className="btn primary" disabled={job.busy} onClick={() => { job.write(wish, true); setWish(""); }}>
               <IconSparkle /> {job.busy ? "Writing the session… (a minute or two)" : `Write session ${n}`}
             </button>
-            {job.busy && <p className="muted small">Keep the app open: closing it or switching apps stops the writing. It opens when it's ready.</p>}
+            {job.note && <p className="muted small">{job.note}</p>}
           </>
         ) : (
           <p className="muted">Sessions are written by Claude. Add your Claude API key in Settings → Claude to turn this on.</p>
@@ -383,7 +406,7 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
             <button type="button" className="btn" onClick={again}>Again from the start</button>
             <a className="btn ghost" href={href("build")}>All sessions</a>
           </div>
-          {next.busy && <p className="muted small">Keep the app open: it opens when it's ready.</p>}
+          {next.note && <p className="muted small">{next.note}</p>}
         </section>
       </>
     );
