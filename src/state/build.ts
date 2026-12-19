@@ -139,6 +139,17 @@ export const notePlain = (lang: Lang, note: string) => noteParts(lang, note).map
 export const englishSpoken = (lang: Lang, text: string) =>
   noteParts(lang, text).filter((p) => p.kind === "en").map((p) => p.text).join("").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").trim();
 
+/** Kana for the Japanese words a session says: marked note words and step answers, so a piece written in kanji
+    (pieces carry no reading) can be spoken from its kana. */
+export function sessionReadings(b: Pick<Build, "steps">): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const st of b.steps) {
+    if (st.reading && !out.has(st.answer)) out.set(st.answer, st.reading);
+    for (const p of noteParts("ja", st.note)) if (p.kind === "x" && p.reading && !out.has(p.text)) out.set(p.text, p.reading);
+  }
+  return out;
+}
+
 /** A piece ("target = English") in its two halves; a piece without " = " is all English. */
 export function pieceParts(piece: string): { target: string; en: string } {
   const i = piece.indexOf(" = ");

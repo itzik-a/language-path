@@ -28,9 +28,16 @@ export function NoteText({ lang, note, d, className }: { lang: Lang; note: strin
   return <p className={className} dir="ltr">{noteParts(lang, note).map((p, k) => <Part key={k} lang={lang} p={p} d={d} k={k} />)}</p>;
 }
 
-/** Text that mixes English and the language, kept in reading order (no taps: for lists). */
-function Mixed({ lang, text }: { lang: Lang; text: string }) {
-  return <>{noteParts(lang, text).map((p, k) => (p.kind === "en" ? p.text : <bdi key={k} lang={p.kind === "he" ? "he" : LANG[lang].bcp} className={p.kind === "x" ? `lx-${lang}` : undefined}>{p.text}</bdi>))}</>;
+/** Text that mixes English and the language, kept in reading order; the language's words tap to hear. */
+function Mixed({ lang, text, say }: { lang: Lang; text: string; say: (t: string) => void }) {
+  return (
+    <>
+      {noteParts(lang, text).map((p, k) =>
+        p.kind === "en" ? p.text
+        : p.kind === "he" ? <bdi key={k} lang="he">{p.text}</bdi>
+        : <bdi key={k}><button type="button" className="note-word" aria-label={`Hear ${p.text}`} onClick={() => say(p.text)}><span className={`lx-${lang}`} lang={LANG[lang].bcp}>{p.text}</span></button></bdi>)}
+    </>
+  );
 }
 
 /** The left side of a piece is all the language (its own direction, transliteration…): in Latin-script languages
@@ -39,8 +46,10 @@ const onlyLang = (lang: Lang, text: string) =>
   !OWN_SCRIPT.includes(lang) || noteParts(lang, text).every((p) => p.kind === "x" || !/\p{L}/u.test(p.text));
 const OWN_SCRIPT: Lang[] = ["ar", "el", "ru", "ja"];
 
-/** "What this session brings in": each piece as the language's form, then what it means. */
-export function PieceList({ lang, pieces, d }: { lang: Lang; pieces: string[]; d: Display }) {
+/** "What this session brings in": each piece as the language's form (tap to hear), then what it means.
+    `readings`: Japanese kana for words the session's notes marked, so a piece in kanji is spoken right. */
+export function PieceList({ lang, pieces, d, readings }: { lang: Lang; pieces: string[]; d: Display; readings?: Map<string, string> }) {
+  const say = (t: string) => void speak((lang === "ja" && readings?.get(t)) || t, lang);
   return (
     <ul className="build-pieces" dir="ltr">
       {pieces.map((piece, k) => {
@@ -48,9 +57,9 @@ export function PieceList({ lang, pieces, d }: { lang: Lang; pieces: string[]; d
         return (
           <li key={k}>
             {target && (onlyLang(lang, target)
-              ? <Term lang={lang} text={target} d={d} className="piece-target" />
-              : <span className="piece-target"><Mixed lang={lang} text={target} /></span>)}
-            <span className={target ? "piece-en muted" : "piece-en"}><Mixed lang={lang} text={en} /></span>
+              ? <button type="button" className="note-word piece-target" aria-label={`Hear ${target}`} onClick={() => say(target)}><Term lang={lang} text={target} d={d} /></button>
+              : <span className="piece-target"><Mixed lang={lang} text={target} say={say} /></span>)}
+            <span className={target ? "piece-en muted" : "piece-en"}><Mixed lang={lang} text={en} say={say} /></span>
           </li>
         );
       })}

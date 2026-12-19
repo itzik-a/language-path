@@ -181,6 +181,7 @@ const base: Screen[] = [
     await sleep(400);
     await c.p.eval(`document.querySelector(".build-about")?.scrollIntoView({ block: "end" })`);
     await sleep(300);
+    if (!(await c.p.eval<boolean>(`!!document.querySelector(".build-pieces button.note-word")`))) c.fail("The pieces don't tap to hear");
   } },
   { id: "build-step", name: "A build-up session, an answer shown", hash: (c) => (c.ids.build ? `#build/${enc(c.ids.build)}` : null), steps: async (c) => {
     if (!(await c.p.tapText("Go on")) && !(await c.p.tapText("Start"))) return c.fail("No Start / Go on");

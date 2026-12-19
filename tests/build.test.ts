@@ -8,7 +8,7 @@ import { queue, SPEAK_NEW_PER_DAY } from "../src/lib/queue";
 import { Rating } from "../src/lib/srs";
 import { grade } from "../src/state/actions";
 import {
-  buildId, buildsForTopic, buildsOf, currentBuild, englishSpoken, hasBuild, missStep, nextBuildN, noteParts, notePlain, pieceParts, saveBuild, setBuildAt, speakCardId, thinkSeconds,
+  buildId, buildsForTopic, buildsOf, currentBuild, englishSpoken, hasBuild, sessionReadings, missStep, nextBuildN, noteParts, notePlain, pieceParts, saveBuild, setBuildAt, speakCardId, thinkSeconds,
 } from "../src/state/build";
 import { defaults, getState, normalize, replaceState } from "../src/state/store";
 import { SEED_BUILDS, seedBuilds } from "../src/data/builds";
@@ -162,6 +162,14 @@ describe("notes and pieces", () => {
     expect(parts.filter((p) => p.kind === "he").map((p) => p.text)).toEqual(["ע", "אֱמֶת", "\uFB2Aמע"]);
     expect(englishSpoken("ar", "I'm here. (Hebrew: אני פה)")).toBe("I'm here. (Hebrew: )");
     expect(englishSpoken("ar", "Is he here? (אני)")).toBe("Is he here?");
+  });
+
+  it("finds kana for a session's Japanese words, from its answers and marked notes", () => {
+    const st = (note: string, answer: string, reading: string) => ({ note, en: "", answer, alts: [], reading });
+    const r = sessionReadings({ steps: [st("[[水|みず]] is water. [[お茶|おちゃ]] is tea.", "水をください。", "みずをください。"), st("", "お茶", "おちゃ")] });
+    expect(r.get("水")).toBe("みず");
+    expect(r.get("お茶")).toBe("おちゃ");
+    expect(r.get("水をください。")).toBe("みずをください。");
   });
 
   it("splits a piece at its first ' = '", () => {

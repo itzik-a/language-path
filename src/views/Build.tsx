@@ -18,7 +18,7 @@ import type { Voiced } from "../lib/cloudTts";
 import { prefetchSpeech, speak, speakEnglish, stopSpeaking } from "../lib/speech";
 import { showToast } from "../lib/toast";
 import {
-  buildsOf, currentBuild, englishSpoken, hasBuild, missStep, nextBuildN, noteParts, removeBuild, restartBuild, saveBuild, setBuildAt, stepAnswers, thinkSeconds,
+  buildsOf, currentBuild, englishSpoken, hasBuild, sessionReadings, missStep, nextBuildN, noteParts, removeBuild, restartBuild, saveBuild, setBuildAt, stepAnswers, thinkSeconds,
 } from "../state/build";
 import { logTime } from "../state/actions";
 import { getState, useAppState } from "../state/store";
@@ -497,7 +497,7 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
 
       <details className="card build-about">
         <summary>What this session brings in</summary>
-        <PieceList lang={lang} pieces={b.pieces} d={d} />
+        <PieceList lang={lang} pieces={b.pieces} d={d} readings={lang === "ja" ? sessionReadings(b) : undefined} />
         {topics.length > 0 && (
           <p className="small">Grammar: {topics.map((t, k) => <span key={t!.id}>{k > 0 && " · "}<a className="link" href={href("grammar", t!.id)}>{t!.title}</a></span>)}</p>
         )}
