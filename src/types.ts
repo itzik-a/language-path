@@ -45,7 +45,8 @@ export interface Word extends Item {
   example?: Sentence;
   /** order in the new-word queue (lower first) */
   rank: number;
-  source: "seed" | "text" | "chat" | "manual" | "claude" | "import";
+  /** kanji: the word a new kanji card came with (src/lib/kanji.ts nextKanji) */
+  source: "seed" | "text" | "chat" | "manual" | "claude" | "import" | "kanji";
   /** when it moved to learning (YYYY-MM-DD) */
   startedOn?: string;
   /** every form (declension / conjugation), written by Claude on request */

@@ -79,14 +79,14 @@ function Summary({ d, knownSet, inReviews, onPick }: { d: KanjiData; knownSet: S
       <Stepper label="New kanji a day" value={perDay} min={0} max={30} step={1} onChange={(v) => setLangSettings("ja", { kanjiPerDay: v })} />
       <p className="muted small">
         {perDay
-          ? `New kanji come in your daily reviews, most used first (kanji in words you're learning come first). Once you know one well (about ${KANJI_KNOWN_DAYS} days between reviews) it joins the kanji you know and loses its furigana.`
+          ? `New kanji come in your daily reviews: first the kanji in words you're learning, then the most used, each with a common word that uses it (the word starts with it and counts in the day's new words). Once you know one well (about ${KANJI_KNOWN_DAYS} days between reviews) it joins the kanji you know and loses its furigana.`
           : "No new kanji cards. Kanji already in your reviews keep coming."}
       </p>
       {perDay > 0 && next.length > 0 && (
         <>
           <h3 className="chart-title">Next up</h3>
           <div className="kanji-grid" lang="ja">
-            {next.map((k) => <button key={k} type="button" className="kanji-cell" onClick={() => onPick(k)}>{k}</button>)}
+            {next.map(({ k, word }) => <button key={k} type="button" className="kanji-cell" title={word ? `Comes with ${word.w} (${word.g})` : undefined} onClick={() => onPick(k)}>{k}</button>)}
           </div>
         </>
       )}

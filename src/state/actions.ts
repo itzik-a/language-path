@@ -10,7 +10,7 @@ import { lemmaReading } from "../lib/furigana";
 import { autoTranslit, fold, wordKey } from "../lib/langs";
 import { lemmaKeys, type Freq } from "../lib/freq";
 import type { ImportPlan } from "../lib/wordlist";
-import { nextKanji, type KanjiData } from "../lib/kanji";
+import { nextKanji, type KanjiData, type KanjiExample } from "../lib/kanji";
 import type { AppState, Card, CardKind, Chat, DayLog, Lang, LangSettings, Sentence, Text, Token, Turn, Word, WordStatus } from "../types";
 import { getState, update } from "./store";
 
@@ -132,15 +132,36 @@ export function addKanjiCards(ks: string[]): number {
 export const unseenKanji = (s: AppState) => s.cards.filter((c) => c.kind === "kanji" && !c.deletedAt && !c.suspended && c.srs.state === 0).length;
 
 /** Keep the day's new kanji ready: tops the unseen kanji cards up to the daily number with the next kanji (in words I'm
-    learning first, then the most used; src/lib/kanji.ts nextKanji). The queue shows at most that many new a day, so
-    cards wait rather than pile up. Returns how many were added. */
+    learning first, then the most used, each with a word: src/lib/kanji.ts nextKanji). A kanji that comes with a word
+    starts that word too (a queued one of mine, or its example word, added), so it counts in the day's new words.
+    The queue shows at most that many new kanji a day, so cards wait rather than pile up. Returns how many were added. */
 export function startNewKanji(d: KanjiData): number {
   const s0 = getState();
   const perDay = s0.settings.lang.ja.kanjiPerDay ?? 0;
-  const ks = nextKanji(d, s0, perDay - unseenKanji(s0));
-  if (!ks.length) return 0;
-  update((s) => { const now = Date.now(); for (const k of ks) putKanjiCard(s, k, now); });
-  return ks.length;
+  const next = nextKanji(d, s0, perDay - unseenKanji(s0));
+  if (!next.length) return 0;
+  update((s) => {
+    const now = Date.now();
+    for (const { k, word } of next) {
+      putKanjiCard(s, k, now);
+      if (word) startKanjiWord(s, word, now);
+    }
+  });
+  return next.length;
+}
+
+/** The word a new kanji comes with: started now (added first when it's not mine yet). */
+function startKanjiWord(s: AppState, e: KanjiExample, now: number) {
+  const id = wordKey("ja", e.w);
+  let w = s.words.find((x) => x.id === id);
+  if (w && (w.deletedAt || w.status !== "new")) return;
+  if (!w) {
+    const rank = Math.min(0, ...s.words.filter((x) => x.lang === "ja").map((x) => x.rank)) - 1;
+    w = { id, updatedAt: now, lang: "ja", lemma: e.w, gloss: e.g, status: "new", rank, source: "kanji", ...(e.r && e.r !== e.w ? { reading: e.r } : {}) };
+    s.words.push(w);
+  }
+  w.status = "learning"; w.startedOn = today(); w.updatedAt = now;
+  syncWordCards(s, w, now);
 }
 
 /** Mark a kanji known or not ("Kanji I know"). */

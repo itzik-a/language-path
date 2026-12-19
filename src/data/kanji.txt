@@ -1,4 +1,4 @@
-# kanji n=2311 jouyou=2136
+# kanji n=2307 jouyou=2136
 日	1	4	12757	ニチ ジツ	ひ -び -か	day; sun; Japan; counter for days	日:ひ:day; days|日本:にほん:Japan|今日:きょう:today; this day
 人	1	2	15195	ジン ニン	ひと -り -と	person	人:ひと:person; someone|人間:にんげん:human being; human|個人:こじん:individual; private person
 一	1	1	7518	イチ イツ	ひと- ひと.つ	one; one radical (no.1)	一緒:いっしょ:(doing) together|一番:いちばん:number one; first|一つ:ひとつ:one
@@ -1378,7 +1378,6 @@
 拘	8	8	61	コウ	かか.わる	arrest; seize; concerned; adhere to; despite	拘束:こうそく:restriction; restraint|拘禁:こうきん:detention; custody|拘置:こうち:detention; confinement
 履	8	15	106	リ	は.く	perform; complete; footgear; shoes; boots; put on (the feet)	履く:はく:to put on (lower-body clothing, e.g. pants, skirt, footwear); to wear|履歴:りれき:personal history; background|草履:ぞうり:zori; traditional Japanese thonged sandals
 暖	6	13	65	ダン ノン	あたた.か あたた.かい あたた.まる あたた.める	warmth	暖かい:あたたかい:warm; mild|温暖:おんだん:warm; mild|暖冬:だんとう:mild winter; warm winter
-丶	0	1	66	チュ		dot; tick or dot radical (no. 3)	
 敏	8	10	19	ビン	さとい	cleverness; agile; alert	敏感:びんかん:sensitive; alert|鋭敏:えいびん:sharp (eyes, ears, etc.); keen|過敏:かびん:nervousness; oversensitivity
 嫁	8	13	95	カ	よめ とつ.ぐ い.く ゆ.く	marry into; bride	嫁:よめ:bride|嫁ぐ:とつぐ:to marry (of a woman); to get married (to)|花嫁:はなよめ:bride
 阻	8	8	47	ソ	はば.む	thwart; separate from; prevent; obstruct; deter; impede	阻止:そし:obstruction; prevention|阻害:そがい:obstruction; impediment|阻む:はばむ:to keep someone from doing; to stop
@@ -1489,7 +1488,6 @@
 柳	8	9	15	リュウ	やなぎ	willow	柳:やなぎ:willow (any tree of genus Salix)|川柳:せんりゅう:senryū; comic haiku|花柳:かりゅう:red-light district
 殆	9	9	47	タイ サイ	ほとほと ほとん.ど あやうい	almost; quite; really	殆ど:ほとんど:almost; nearly
 簿	8	19	30	ボ		register; record book	名簿:めいぼ:register of names; list of names|帳簿:ちょうぼ:account book; register|簿記:ぼき:bookkeeping
-丿	0	1	47	ヘツ	えい よう	katakana no radical (no. 4)	
 阜	4	8	52	フ フウ		hill; mound; left village radical (no. 170)	岐阜:ぎふ:Gifu (city, prefecture)
 擁	8	16	18	ヨウ		hug; embrace; possess; protect; lead	擁護:ようご:protection; defence|擁立:ようりつ:backing (for a position); giving support to|抱擁:ほうよう:embrace; hug
 勃	8	9	46	ボツ ホツ	おこ.る にわかに	suddenness; rise	勃起:ぼっき:erection (of the penis); becoming erect
@@ -1570,7 +1568,6 @@
 宏	9	7	15	コウ	ひろ.い	wide; large	
 滋	4	12	37	ジ シ		nourishing; more & more; be luxuriant; planting; turbidity	滋養:じよう:nourishment; nutrition
 滝	8	13	28	ロウ ソウ	たき	waterfall; rapids; cascade	滝:たき:waterfall|滝口:たきぐち:top of a waterfall|滝川:たきがわ:rapids
-彡	0	3	38	サン セン		three; hair ornament; short hair or fur radical (no. 59)	
 墜	8	15	27	ツイ	お.ちる お.つ	crash; fall (down)	墜落:ついらく:fall; crash (of an aircraft)|撃墜:げきつい:shooting down (an aircraft)|失墜:しっつい:abasement; fall
 嵐	8	12	77	ラン	あらし	storm; tempest	嵐:あらし:storm; tempest
 妖	8	7	85	ヨウ	あや.しい なま.めく わざわ.い	attractive; bewitching; calamity	妖怪:ようかい:ghost; apparition|妖精:ようせい:fairy; sprite
@@ -1817,7 +1814,6 @@
 祐	9	9	14	ユウ ウ	たす.ける	help	
 珠	8	10	14	シュ	たま	pearl; gem; jewel	珠:たま:ball; sphere|珠玉:しゅぎょく:jewel; gem|珠算:しゅざん:calculation on an abacus
 叶	9	5	53	キョウ	かな.える かな.う	grant; answer	叶う:かなう:to come true (of a dream, wish, etc.); to be realized|叶える:かなえる:to grant (request, wish); to answer (prayer)
-曰	0	4	19	エツ	いわ.く のたま.う のたま.わく ここに	say; reason; pretext; history; past; flat sun radical (no. 73)	曰く:いわく:pretext; history
 糞	0	17	67	フン	くそ	shit; feces; excrement	糞:くそ:damn; damn it
 櫻	10	21	19	オウ ヨウ	さくら	cherry	
 膝	8	15	54	シツ	ひざ	knee; lap	膝:ひざ:knee

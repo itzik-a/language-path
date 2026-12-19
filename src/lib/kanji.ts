@@ -4,7 +4,7 @@
    worker), like the frequency lists. Kanji cards (kind "kanji", src/state/actions.ts) are made from it. */
 import { useEffect, useSyncExternalStore } from "react";
 import type { AppState } from "../types";
-import { kanjiIn } from "./langs";
+import { kanjiIn, wordKey } from "./langs";
 
 export interface KanjiExample { w: string; r: string; g: string }
 
@@ -66,18 +66,47 @@ export function kunParts(kun: string): { pre: boolean; stem: string; oku: string
   return { pre, stem, oku, post };
 }
 
-/** The next kanji to learn, `n` of them: kanji in words I'm learning first (most used first), then the most used.
-    Skips kanji I know and kanji that have a card already (live or removed: a removed card is a choice). */
-export function nextKanji(d: KanjiData, s: AppState, n: number): string[] {
+/** A kanji to learn next. `word` is the word it comes with when it isn't in a word I'm learning: a word of mine
+    waiting in the queue that has it, else its most common example word (one I don't have yet). */
+export interface NextKanji { k: string; word?: KanjiExample }
+
+/** The next kanji to learn, `n` of them: kanji in words I'm learning first (most used first), then the most used,
+    each with a word, so no kanji comes alone (2026-12-19, my choice: kanji are learned through words). A kanji in a
+    word I know needs no new word; one with no word to bring is passed over. Skips kanji I know and kanji that have a
+    card already (live or removed: a removed card is a choice). */
+export function nextKanji(d: KanjiData, s: AppState, n: number): NextKanji[] {
   if (n <= 0) return [];
   const skip = new Set([...s.settings.lang.ja.knownKanji]);
   for (const c of s.cards) if (c.kind === "kanji" && c.kanji) skip.add(c.kanji);
-  const mine = new Set<string>();
-  for (const w of s.words) if (w.lang === "ja" && !w.deletedAt && w.status === "learning") for (const k of kanjiIn(w.lemma)) mine.add(k);
-  const out: string[] = [];
+  const words = s.words.filter((w) => w.lang === "ja");
+  const byId = new Map(words.map((w) => [w.id, w]));
+  const live = words.filter((w) => !w.deletedAt);
+  const mine = new Set<string>(), inKnown = new Set<string>();
+  const queued = new Map<string, KanjiExample>(); // kanji → the first word waiting in my queue that has it
+  for (const w of live) {
+    for (const k of kanjiIn(w.lemma)) {
+      if (w.status === "learning") mine.add(k);
+      if (w.status === "known") inKnown.add(k);
+    }
+  }
+  for (const w of live.filter((x) => x.status === "new").sort((a, b) => a.rank - b.rank)) {
+    for (const k of kanjiIn(w.lemma)) if (!queued.has(k)) queued.set(k, { w: w.lemma, r: w.reading ?? "", g: w.gloss });
+  }
+  const out: NextKanji[] = [];
   const firstMine = [...mine].filter((k) => d.byChar.has(k) && !skip.has(k)).sort((a, b) => d.byChar.get(a)!.rank - d.byChar.get(b)!.rank);
-  for (const k of firstMine) { if (out.length >= n) return out; out.push(k); skip.add(k); }
-  for (const x of d.list) { if (out.length >= n) break; if (!skip.has(x.k)) out.push(x.k); }
+  for (const k of firstMine) { if (out.length >= n) return out; out.push({ k }); skip.add(k); }
+  // an example word I don't have (removed or ignored ones are a choice), one whose other kanji I have first
+  const fresh = (e: KanjiExample) => !byId.has(wordKey("ja", e.w));
+  for (const x of d.list) {
+    if (out.length >= n) break;
+    if (skip.has(x.k)) continue;
+    if (inKnown.has(x.k)) { out.push({ k: x.k }); skip.add(x.k); continue; }
+    const ex = x.ex.filter(fresh);
+    const word = queued.get(x.k) ?? ex.find((e) => kanjiIn(e.w).every((k) => k === x.k || skip.has(k))) ?? ex[0];
+    if (!word) continue;
+    out.push({ k: x.k, word });
+    skip.add(x.k);
+  }
   return out;
 }
 

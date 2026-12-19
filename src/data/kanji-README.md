@@ -1,6 +1,6 @@
 # Kanji list
 
-`kanji.txt`: 2,311 kanji, most used first: the 2,136 jōyō kanji and the 175 other kanji found in the 10,000 most
+`kanji.txt`: 2,307 kanji, most used first: the 2,136 jōyō kanji and the 171 other kanji found in the 10,000 most
 common Japanese words (`freq/ja.txt`), such as 嘘, 噂 and 貰. The first line is `# kanji n=<count> jouyou=<count>`,
 then one kanji a line, tab-separated:
 

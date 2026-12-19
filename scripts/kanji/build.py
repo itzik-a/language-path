@@ -144,7 +144,9 @@ def main(src_dir, freq_path, out_path):
                 counts[c] += count * lemma.count(c)
                 words_of[c].append(lemma)
     total = sum(counts.values())
-    chosen = {k: v for k, v in kd.items() if v["grade"] in JOUYOU or counts[k]}
+    # radical forms the word list's tokens pick up (丶 丿 彡) and 曰, a radical in all but one rare word: not kanji to learn
+    not_kanji = {"丶", "丿", "彡", "曰"}
+    chosen = {k: v for k, v in kd.items() if (v["grade"] in JOUYOU or counts[k]) and k not in not_kanji}
 
     # order: blend the wordfreq rank with the newspaper rank where both exist
     by_count = sorted((c for c in chosen if counts[c]), key=lambda c: -counts[c])

@@ -44,10 +44,44 @@ describe("kanji cards", () => {
     setLangSettings("ja", { knownKanji: "日人" });
     setStatus(["w_ja_水"], "learning");
     const next = nextKanji(data, getState(), 4);
-    expect(next[0]).toBe("水");
-    expect(next).not.toContain("日");
-    expect(next).not.toContain("人");
-    expect(next.slice(1)).toEqual(data.list.map((x) => x.k).filter((k) => k !== "日" && k !== "人" && k !== "水").slice(0, 3));
+    expect(next[0]).toEqual({ k: "水" }); // in a word I'm learning: no word to bring
+    const ks = next.map((x) => x.k);
+    expect(ks).not.toContain("日");
+    expect(ks).not.toContain("人");
+    expect(ks.slice(1)).toEqual(data.list.map((x) => x.k).filter((k) => k !== "日" && k !== "人" && k !== "水").slice(0, 3));
+    expect(next.slice(1).every((x) => x.word && x.word.w.includes(x.k))).toBe(true);
+  });
+
+  it("brings each kanji outside my words with a word: one of my queued words, else its most common example", () => {
+    const top = data.list[0];
+    // nothing of mine has it: its first example word I don't have, whose other kanji I have
+    update((s) => { s.words = s.words.filter((w) => w.lang !== "ja"); });
+    const first = nextKanji(data, getState(), 1)[0];
+    expect(first.k).toBe(top.k);
+    expect(top.ex).toContainEqual(first.word);
+    // a word of mine waiting in the queue with that kanji goes first
+    update((s) => { s.words.push({ id: "w_ja_x" + top.k, updatedAt: 1, lang: "ja", lemma: "x" + top.k, reading: "えっくす", gloss: "test word", status: "new", rank: 5, source: "manual" }); });
+    expect(nextKanji(data, getState(), 1)[0]).toEqual({ k: top.k, word: { w: "x" + top.k, r: "えっくす", g: "test word" } });
+    // a word I know with it: no new word
+    update((s) => { s.words.find((w) => w.id === "w_ja_x" + top.k)!.status = "known"; });
+    expect(nextKanji(data, getState(), 1)[0]).toEqual({ k: top.k });
+  });
+
+  it("starts the word a new kanji comes with, counted in the day's new words", () => {
+    update((s) => { s.words = s.words.filter((w) => w.lang !== "ja"); });
+    expect(startNewKanji(data)).toBe(5);
+    const st = getState();
+    const kanjiWords = st.words.filter((w) => w.lang === "ja" && w.source === "kanji");
+    expect(kanjiWords.length).toBeGreaterThan(0);
+    expect(kanjiWords.every((w) => w.status === "learning" && w.gloss && w.startedOn)).toBe(true);
+    for (const w of kanjiWords) expect(st.cards.some((c) => c.wordId === w.id && c.kind === "recog")).toBe(true);
+    // every new kanji card has one of my learning words with it
+    const learning = st.words.filter((w) => w.lang === "ja" && w.status === "learning").map((w) => w.lemma).join("");
+    for (const c of st.cards.filter((x) => x.kind === "kanji")) expect(learning).toContain(c.kanji!);
+  });
+
+  it("has no radicals on their own", () => {
+    for (const k of ["丶", "丿", "彡", "曰"]) expect(data.byChar.has(k)).toBe(false);
   });
 
   it("tops the unseen kanji cards up to the daily number, and the queue shows that many new a day", () => {
