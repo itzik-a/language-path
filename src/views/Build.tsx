@@ -18,7 +18,7 @@ import type { Voiced } from "../lib/cloudTts";
 import { prefetchSpeech, speak, speakEnglish, stopSpeaking } from "../lib/speech";
 import { showToast } from "../lib/toast";
 import {
-  buildsOf, currentBuild, hasBuild, missStep, nextBuildN, noteParts, removeBuild, restartBuild, saveBuild, setBuildAt, stepAnswers, thinkSeconds,
+  buildsOf, currentBuild, englishSpoken, hasBuild, missStep, nextBuildN, noteParts, removeBuild, restartBuild, saveBuild, setBuildAt, stepAnswers, thinkSeconds,
 } from "../state/build";
 import { logTime } from "../state/actions";
 import { getState, useAppState } from "../state/store";
@@ -155,7 +155,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Everything a step says, in order (to fetch Google clips ahead: a note is many short pieces). */
 const stepSpeech = (lang: Lang, st: BuildStep): { text: string; lang: Voiced }[] => [
   ...noteParts(lang, st.note).flatMap((p): { text: string; lang: Voiced }[] => (p.kind === "en" && /\p{L}/u.test(p.text) ? [{ text: p.text, lang: "en" }] : p.kind === "x" ? [{ text: partSpoken(lang, p), lang }] : [])),
-  { text: st.en, lang: "en" }, { text: spokenAnswer(lang, st), lang },
+  { text: englishSpoken(lang, st.en), lang: "en" }, { text: spokenAnswer(lang, st), lang },
 ];
 
 /** Say a note: the English in the English voice, the language's words in its own voice, Hebrew left out.
@@ -253,7 +253,7 @@ function Player({ lang, b }: { lang: Lang; b: Session }) {
       if (!live.current.handsFree) { setPhase("taught"); return; }
     }
     setPhase("speaking");
-    await speakEnglish(step.en);
+    await speakEnglish(englishSpoken(lang, step.en));
     if (mine !== run.current) return;
     setPhase("think");
     if (!live.current.handsFree) return;

@@ -102,28 +102,30 @@ const SCRIPT: Partial<Record<Lang, RegExp>> = {
   ru: RUN("\\p{scx=Cyrillic}"),
   ja: RUN("\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}ー々〜"),
 };
-const HEBREW = RUN("\\u0590-\\u05FF");
+const HEBREW = RUN("\\u0590-\\u05FF\\uFB1D-\\uFB4F");
+/** A marked word that is all Hebrew (a cognate marked by mistake): shown, never spoken. */
+const ALL_HEBREW = /^[\u0590-\u05FF\uFB1D-\uFB4F\p{M}\s'’"״׳.,-]+$/u;
 
 const split = (s: string, re: RegExp, kind: NotePart["kind"], rest: NotePart["kind"]): NotePart[] =>
   s.split(new RegExp(re.source, "gu")).map((t, i) => ({ kind: i % 2 ? kind : rest, text: t })).filter((p) => p.text);
 
-/** A note in parts. Notes mark words of the language as [[word]] or [[word|reading]]; older notes have no marks,
-    so for Arabic, Greek, Russian and Japanese the runs of that script count as the language's words. */
+/** A note in parts. Notes mark words of the language as [[word]] or [[word|reading]]; older notes have no marks.
+    For Arabic, Greek, Russian and Japanese, runs of that script outside the marks (a whole word in an older note, or
+    a lone letter like ع in a newer one) count as the language's words too, so the English voice never reads them. */
 export function noteParts(lang: Lang, note: string): NotePart[] {
   const out: NotePart[] = [];
   const marked = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
-  const has = marked.test(note);
-  marked.lastIndex = 0;
   const english = (s: string) => {
     for (const p of split(s, HEBREW, "he", "en")) {
-      if (p.kind === "en" && !has && SCRIPT[lang]) out.push(...split(p.text, SCRIPT[lang]!, "x", "en"));
+      if (p.kind === "en" && SCRIPT[lang]) out.push(...split(p.text, SCRIPT[lang]!, "x", "en"));
       else out.push(p);
     }
   };
   let at = 0;
   for (let m = marked.exec(note); m; m = marked.exec(note)) {
     english(note.slice(at, m.index));
-    out.push({ kind: "x", text: m[1].trim(), ...(m[2]?.trim() ? { reading: m[2].trim() } : {}) });
+    if (ALL_HEBREW.test(m[1])) out.push({ kind: "he", text: m[1].trim() });
+    else out.push({ kind: "x", text: m[1].trim(), ...(m[2]?.trim() ? { reading: m[2].trim() } : {}) });
     at = m.index + m[0].length;
   }
   english(note.slice(at));
@@ -132,6 +134,10 @@ export function noteParts(lang: Lang, note: string): NotePart[] {
 
 /** A note as plain text (marks taken out), e.g. for a short line under a card. */
 export const notePlain = (lang: Lang, note: string) => noteParts(lang, note).map((p) => p.text).join("");
+
+/** English for the English voice (a step's prompt): Hebrew and words of the language left out. */
+export const englishSpoken = (lang: Lang, text: string) =>
+  noteParts(lang, text).filter((p) => p.kind === "en").map((p) => p.text).join("").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").trim();
 
 /** A piece ("target = English") in its two halves; a piece without " = " is all English. */
 export function pieceParts(piece: string): { target: string; en: string } {

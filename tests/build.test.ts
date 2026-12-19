@@ -8,7 +8,7 @@ import { queue, SPEAK_NEW_PER_DAY } from "../src/lib/queue";
 import { Rating } from "../src/lib/srs";
 import { grade } from "../src/state/actions";
 import {
-  buildId, buildsForTopic, buildsOf, currentBuild, hasBuild, missStep, nextBuildN, noteParts, notePlain, pieceParts, saveBuild, setBuildAt, speakCardId, thinkSeconds,
+  buildId, buildsForTopic, buildsOf, currentBuild, englishSpoken, hasBuild, missStep, nextBuildN, noteParts, notePlain, pieceParts, saveBuild, setBuildAt, speakCardId, thinkSeconds,
 } from "../src/state/build";
 import { defaults, getState, normalize, replaceState } from "../src/state/store";
 import { SEED_BUILDS, seedBuilds } from "../src/data/builds";
@@ -151,6 +151,17 @@ describe("notes and pieces", () => {
     expect(noteParts("ja", "So これはペンです.")[1]).toEqual({ kind: "x", text: "これはペンです" });
     expect(noteParts("pl", "Kawa means coffee.")).toEqual([{ kind: "en", text: "Kawa means coffee." }]); // Latin script: can't tell
     expect(notePlain("ar", "Say [[أَنْتِ|anti]].")).toBe("Say أَنْتِ.");
+  });
+
+  it("never leaves Hebrew or the language's script for the English voice", () => {
+    // a lone letter outside the marks goes to the language's voice; Hebrew (also marked by mistake, or in
+    // presentation forms) is never spoken
+    const parts = noteParts("ar", "'Yes' is [[نَعَمْ|naʿam]]. The sound in the middle is ع, the throaty Hebrew ע, as in [[אֱמֶת|emet]] and \uFB2Aמע.");
+    expect(parts.filter((p) => p.kind === "en").some((p) => /[\u0590-\u05FF\u0600-\u06FF\uFB1D-\uFB4F]/.test(p.text))).toBe(false);
+    expect(parts.filter((p) => p.kind === "x").map((p) => p.text)).toEqual(["نَعَمْ", "ع"]);
+    expect(parts.filter((p) => p.kind === "he").map((p) => p.text)).toEqual(["ע", "אֱמֶת", "\uFB2Aמע"]);
+    expect(englishSpoken("ar", "I'm here. (Hebrew: אני פה)")).toBe("I'm here. (Hebrew: )");
+    expect(englishSpoken("ar", "Is he here? (אני)")).toBe("Is he here?");
   });
 
   it("splits a piece at its first ' = '", () => {
